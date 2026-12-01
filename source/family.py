@@ -12,6 +12,8 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
+VERSION = '1.300'
+
 # Extra bearing only where a preceding contour approaches the left end
 # of the t/f crossbar. The values already allow for both thicker edges.
 INCREASES = {
@@ -89,6 +91,14 @@ def adjust_pairs(font):
         if a == 'M':
             low = 'M.low', key[1]
             pairs[low] = pairs.get(low, 0) + extra
+    # Both M styles have vertical outer stems and the same sidebearings.
+    # Include pairs where ss01 is enabled for only part of a text run.
+    for (first, second), value in list(pairs.items()):
+        if first == 'M':
+            pairs['M.science', second] = value
+        if second == 'M':
+            pairs[first, 'M.science'] = value
+    pairs['M.science', 'M.science'] = pairs['M', 'M']
     feature = 'languagesystem DFLT dflt; languagesystem latn dflt;\nfeature kern {\n'
     feature += ''.join(f'pos {a} {b} {v};\n' for (a, b), v in sorted(pairs.items()) if v)
     addOpenTypeFeaturesFromString(font, feature + '} kern;', tables=['GPOS'])
@@ -101,8 +111,8 @@ def identity(font, style, weight):
     legacy_style = 'Bold' if style == 'Bold' else 'Regular'
     full_name = f'Molsans {style}'
     ps = f'Molsans-{style}'
-    replacement = {1: legacy_family, 2: legacy_style, 3: f'{ps}:1.200',
-                   4: full_name, 5: 'Version 1.200', 6: ps, 16: 'Molsans', 17: style}
+    replacement = {1: legacy_family, 2: legacy_style, 3: f'{ps}:{VERSION}',
+                   4: full_name, 5: f'Version {VERSION}', 6: ps, 16: 'Molsans', 17: style}
     for record in font['name'].names:
         if record.nameID in replacement:
             record.string = replacement[record.nameID].encode(record.getEncoding())
@@ -111,7 +121,7 @@ def identity(font, style, weight):
     os2.fsSelection = (os2.fsSelection & ~0x60) | (0x20 if style == 'Bold' else 0x40)
     head = font['head']
     head.macStyle = (head.macStyle & ~1) | (style == 'Bold')
-    head.fontRevision = 1.2
+    head.fontRevision = float(VERSION)
 
 def build_family(source, output):
     output.mkdir(exist_ok=True, parents=True)
@@ -125,6 +135,9 @@ def build_family(source, output):
             if width:
                 embolden(font, width, extra_advance, helper)
             identity(font, style, weight)
+            glyphs = (font['glyf'][name] for name in font.getGlyphOrder())
+            if min(g.yMin for g in glyphs if g.numberOfContours) < -font['OS/2'].usWinDescent:
+                raise ValueError(f'{style} extends below the family Windows descent')
             font.save(output / f'Molsans-{style}.ttf')
             font.flavor = 'woff2'
             font.save(output / f'Molsans-{style}.woff2')

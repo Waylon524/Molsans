@@ -2,9 +2,9 @@
 
 Molsans is a Latin sans-serif typeface designed for [Molstage](https://molstage.com/en/). Its double-arch M, curved lowercase l, and rounded joins give it a quiet signature alongside scientific illustrations.
 
-Molsans 是为 Molstage 设计的拉丁无衬线字体。v1.2 提供 Regular、Medium 和 Bold 三个独立字重，覆盖 113 个字符，包括英文字母、等宽数字、完整 ASCII 标点和常用排版及数学符号。字体不含中文；中英混排时可另配开源中文字体。
+Molsans 是为 Molstage 设计的拉丁无衬线字体。v1.3 提供 Regular、Medium 和 Bold 三个独立字重，覆盖 144 个 Unicode 码位，包含英文字母、等宽数字、完整 ASCII 标点，以及生物学图注常用的希腊字母、上下标和运算符。中英混排时可搭配中文字体。
 
-![Molsans v1.2 specimen: Regular, Medium and Bold](docs/specimen-v1.2.png)
+![Molsans v1.3 specimen with scientific labels, the two M styles, and three weights](docs/specimen-v1.3.png)
 
 [Online specimen and font details / 在线样张](https://molstage.com/molsans)
 
@@ -18,11 +18,11 @@ Molsans 是为 Molstage 设计的拉丁无衬线字体。v1.2 提供 Regular、M
 
 [Versioned downloads and ZIP archive](https://github.com/Waylon524/Molsans/releases)
 
-## New in v1.2
+## New in v1.3
 
-- The name is now **Molsans**.
-- **Regular** retains the v1.1 contours. **Medium** is the slightly heavier face introduced on Molstage. **Bold** uses genuinely heavier outlines and slightly wider spacing for brand wordmarks. None relies on synthetic bold.
-- All three keep the additional breathing room in `ut`, `dt`, `rt`, `tt`, and related crossbar pairs, alongside the kerning and punctuation improvements introduced in v1.1.
+- The micro sign `µ` (U+00B5) and Greek mu `μ` (U+03BC) share one upright glyph. New characters include `α β Δ`, superscript and subscript digits 0–9, superscript `⁺ ⁻`, and `→ ⇌ ≤ ≥`. Labels such as `65 μL`, `Ca²⁺`, `H₂O`, and `ΔG ≤ 0` use Molsans throughout.
+- The optional **Scientific M** has diagonal strokes to distinguish `10 mM` from `10 mm`. The double-arch M remains the default for Molstage wordmarks.
+- Q shares its bowl with O, the `il` pair is 24 design units tighter, and all three weights share a Windows descent of 244 units to accommodate the tips of bold j and y.
 
 ## Contextual M
 
@@ -43,6 +43,11 @@ Host the WOFF2 files and declare each static weight separately. For example:
 body {
   font-family: "Molsans", "Noto Sans SC", system-ui, sans-serif;
   font-variant-ligatures: contextual;
+}
+
+/* Opt in for captions or individual unit labels. */
+.scientific-label {
+  font-feature-settings: "ss01" 1;
 }
 ```
 

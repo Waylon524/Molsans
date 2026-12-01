@@ -7,6 +7,7 @@ from fontTools.ttLib import TTFont
 from fontTools.agl import UV2AGL
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.transformPen import TransformPen
+from family import VERSION, build_family
 import json, subprocess, base64, html, pathlib, zipfile
 
 # Coordinates in font space, 1000 UPM. Tube-like curves share tangent geometry
@@ -46,9 +47,10 @@ g('J',484,'M371 720 V216 C371 92 312 31 209 31 C155 31 100 53 65 94')
 g('K',613,'M112 0 V720','M533 699 L114 307 M293 474 L548 21')
 g('L',516,'M112 720 V42 H476')
 g('N',701,'M109 0 V679 Q109 715 132 681 L568 40 Q592 4 592 43 V720')
-g('O',703,'M506 630 C463 668 407 689 345 688 C177 688 89 550 89 362 C89 173 184 32 350 32 C515 32 614 172 614 361 C614 480 578 568 503 633 Z')
+capital_o_bowl = 'M506 630 C463 668 407 689 345 688 C177 688 89 550 89 362 C89 173 184 32 350 32 C515 32 614 172 614 361 C614 480 578 568 503 633 Z'
+g('O',703,capital_o_bowl)
 g('P',602,'M111 0 V680 H322 C449 680 524 608 524 481 C524 355 449 286 321 286 H111')
-g('Q',703,*[(s[0][0],'M503 633 C459 666 412 688 345 688 C177 688 89 550 89 362 C89 173 184 32 350 32 C515 32 614 172 614 361 C614 480 578 568 503 633 Z') for s in data['O']],(70,'M425 213 L618 -20'))
+g('Q',703,capital_o_bowl,(70,'M425 213 L618 -20'))
 g('R',628,'M111 0 V680 H325 C455 680 528 610 528 487 C528 369 449 299 325 299 H111','M316 304 L557 21')
 g('S',593,'M515 606 C460 657 385 684 301 684 C173 684 104 612 104 516 C104 421 185 376 305 351 C453 318 521 270 521 174 C522 89 441 34 310 34 C210 34 125 65 71 123')
 g('T',598,(76,'M44 682 H554'),'M299 0 V682')
@@ -150,6 +152,42 @@ g('°',310,(49,'M154 490 C88 490 47 538 47 597 C47 658 88 704 154 704 C219 704 2
 g('′',214,(59,'M138 711 L91 492'))
 g('″',372,(59,'M137 711 L90 492 M291 711 L244 492'))
 
+# Upright Greek for labels and units. Both Unicode mu characters use this drawing.
+g('μ',560,'M103 -205 V525',
+  'M103 218 C103 104 155 32 252 32 C338 32 407 82 446 160',
+  'M446 525 V106 C446 58 465 33 508 35')
+g('α',585,'M509 501 C470 439 433 329 400 222 C362 100 317 32 242 32 '
+  'C144 32 82 125 82 258 C82 396 146 493 247 493 '
+  'C345 493 383 394 418 258 C451 130 473 40 540 34')
+g('β',550,'M102 -207 V512 C102 635 157 707 260 707 C350 707 412 650 412 563 '
+  'C412 467 340 383 221 361',
+  'M218 362 C356 393 465 334 465 203 C465 101 394 31 291 31 C213 31 149 67 103 127')
+g('Δ',690,(80,'M345 43 H80 L328 668 Q345 715 362 668 L610 43 Z'))
+g('→',800,(64,'M63 272 H733 M553 454 L733 272 L553 90'))
+g('⇌',800,(60,'M63 355 H733 L574 510 M737 189 H67 L226 34'))
+g('≤',555,(62,'M473 530 L91 337 L473 145 M75 36 H480'))
+g('≥',555,(62,'M82 530 L464 337 L82 145 M75 36 H480'))
+g('⁺',315,(50,'M45 552 H270 M158 439 V665'))
+g('⁻',315,(50,'M45 552 H270'))
+
+# Scale the digit skeletons and compensate their strokes at annotation sizes.
+# The two rows share the same drawing, spacing and tabular advance.
+def script_digit(char, digit, baseline):
+    scale = 0.56
+    widths[char] = 354
+    data[char] = []
+    for stroke in data[digit]:
+        commands = [[stroke[0][0] * scale + 6]]
+        for op, *coords in stroke[1:]:
+            points = [(x * scale + 6, y * scale + baseline)
+                      for x, y in zip(coords[::2], coords[1::2])]
+            commands.append([op, *(value for point in points for value in point)])
+        data[char].append(commands)
+
+for digit, superior, inferior in zip('0123456789', '⁰¹²³⁴⁵⁶⁷⁸⁹', '₀₁₂₃₄₅₆₇₈₉'):
+    script_digit(superior, digit, 350)
+    script_digit(inferior, digit, -162)
+
 # Keep the original Bezier and stem geometry. Only the join's width profile changes.
 from math import hypot
 tapers={}
@@ -177,6 +215,7 @@ g('r',387,'M102 0 V525',taper('r',r1,'',27))
 D1=((108,510),(152,604),(215,657),(289,657))
 D2=((415,505),(456,601),(523,657),(599,657))
 g('M',825,'M107 0 V699',taper('M',D1,'C376 657 414 589 414 464 V0',28),taper('M',D2,'C688 657 721 585 721 464 V0',28))
+g('M.science',750,'M104 0 V663 Q104 711 132 664 L360 287 Q375 261 390 287 L618 664 Q646 711 646 663 V0')
 
 outlines=json.loads(subprocess.check_output(['./outline'],input=json.dumps(data).encode()))
 # Smooth parallel outlines, expressed as cubic segments with shared endpoint
@@ -345,7 +384,9 @@ for c,path in outlines.items():
         width=widths[c]
     metrics[name]=(width, (round(box[0])+delta) if box else 0)
 font.setupGlyphOrder(list(gs))
-font.setupCharacterMap({ord(c):n for c,n in names.items() if len(c)==1})
+cmap = {ord(c): n for c, n in names.items() if len(c) == 1}
+cmap[ord('µ')] = cmap[ord('μ')]
+font.setupCharacterMap(cmap)
 font.setupGlyf(gs)
 font.setupHorizontalMetrics(metrics)
 font.setupHorizontalHeader(ascent=900, descent=-235)
@@ -353,22 +394,22 @@ font.setupNameTable({
     'copyright': 'Copyright (c) 2026 Weilun Qian (Waylon524)',
     'familyName': 'MolSans',
     'styleName': 'Regular',
-    'uniqueFontIdentifier': 'MolSans-Regular:1.100',
+    'uniqueFontIdentifier': f'Molsans-Regular:{VERSION}',
     'fullName': 'MolSans Regular',
     'psName': 'MolSans-Regular',
-    'version': 'Version 1.100',
+    'version': f'Version {VERSION}',
     'typographicFamily': 'MolSans',
     'typographicSubfamily': 'Regular',
     'licenseDescription': 'Licensed under the MIT License.',
     'licenseInfoURL': 'https://github.com/Waylon524/Molsans/blob/main/LICENSE',
 })
-font.setupOS2(version=4,sTypoAscender=900,sTypoDescender=-235,sTypoLineGap=0,usWinAscent=900,usWinDescent=235,usWeightClass=400,fsType=0,achVendID="MOLS",sxHeight=525,sCapHeight=720,fsSelection=192)
+font.setupOS2(version=4,sTypoAscender=900,sTypoDescender=-235,sTypoLineGap=0,usWinAscent=900,usWinDescent=244,usWeightClass=400,fsType=0,achVendID="MOLS",sxHeight=525,sCapHeight=720,fsSelection=192)
 font.setupPost()
 font.font['head'].macStyle=0
-font.font['head'].fontRevision=1.1
+font.font['head'].fontRevision=float(VERSION)
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 pairs={'Mo':-12,'ol':-12,'lS':-9,'St':-11,'Ta':-53,'To':-56,'Te':-52,'Ty':-46,'Tr':-34,'Av':-33,'AV':-43,'VA':-43,'Wa':-32,'Wo':-27,'Ya':-46,'Yo':-47,'Ye':-49,'LT':-52,'LY':-44,'Fo':-27,'FA':-42,'Pa':-23,'PA':-41,'rt':-14,'fi':-16,'fa':-14,'ra':-12,'ry':-10,'Yo':-44,'Vi':-17,'Ve':-38,'No':-8,'g.':-22,'e.':-12,'s.':-13,'y.':-36,'e,':-12,'L.':-8,'rl':-10,'ry':-10,'Ve':-41,'Te':-54,'VA':-46,'TA':-37,'AW':-22,'AY':-40,'AT':-38,'YA':-39,'WA':-31,'LA':-12,'TL':-13,'y,':-35,'r,':-42,'r.':-45,'f.':-18,'oa':-9,'lo':-8,'vo':-19,'ro':-11,'va':-17,'we':-12,'wo':-12,'ff':-7,'fl':-14,'re':-34,'ls':-5,'li':-3}
-pairs.update({'fa': -35, 'fc': -40, 'fd': -42, 'fe': -41, 'ff': -18, 'fg': -40, 'fj': -16, 'fm': -21, 'fn': -21, 'fo': -40, 'fp': -21, 'fq': -42, 'fr': -22, 'fs': -24, 'ft': -12, 'fu': -21, 'fz': -32, 'ra': -22, 'rc': -24, 'rd': -26, 'rg': -22, 'rj': -14, 'ro': -23, 'rq': -26, 'ta': -27, 'tc': -25, 'td': -29, 'te': -28, 'tg': -25, 'ti': -7, 'tj': -13, 'tl': -10, 'to': -27, 'tq': -29, 'tu': -12, 'il': 42})
+pairs.update({'fa': -35, 'fc': -40, 'fd': -42, 'fe': -41, 'ff': -18, 'fg': -40, 'fj': -16, 'fm': -21, 'fn': -21, 'fo': -40, 'fp': -21, 'fq': -42, 'fr': -22, 'fs': -24, 'ft': -12, 'fu': -21, 'fz': -32, 'ra': -22, 'rc': -24, 'rd': -26, 'rg': -22, 'rj': -14, 'ro': -23, 'rq': -26, 'ta': -27, 'tc': -25, 'td': -29, 'te': -28, 'tg': -25, 'ti': -7, 'tj': -13, 'tl': -10, 'to': -27, 'tq': -29, 'tu': -12, 'il': 18})
 pairs.update({'fl':18,'rl':17,'ol':2,'vl':18,'wl':18,'yl':16,'xl':11,'el':12,'sl':9,'tl':1,'it':30,'rt':-2})
 pairs.update({'fa':-64,'fc':-67,'fd':-68,'fe':-68,'fg':-66,'fo':-70,'fq':-68,
               'fC':-21,'fG':-21,'fO':-21,'fQ':-21})
@@ -1235,10 +1276,16 @@ features='feature kern {\n'+''.join(f'pos {names[a]} {names[b]} {i};\n' for (a,b
 lowercase=' '.join('abcdefghijklmnopqrstuvwxyz')
 features='languagesystem DFLT dflt; languagesystem latn dflt;\n'+features
 features+=f"\n@lower = [{lowercase}]; feature calt {{ sub M' @lower by M.low; }} calt;"
+features += """
+feature ss01 {
+    featureNames { name "Scientific M"; };
+    sub M by M.science;
+    sub M.low by M.science;
+} ss01;
+"""
 addOpenTypeFeaturesFromString(font.font,features)
 # Keep deterministic timestamps and derive the shipping family from this base.
 import tempfile
-from family import build_family
 out_dir = pathlib.Path(__file__).resolve().parent.parent / 'dist'
 font.font.recalcTimestamp = False
 font.font['head'].created = 3878323200
@@ -1247,5 +1294,5 @@ with tempfile.TemporaryDirectory(prefix='molsans-base-') as tmp:
     ttf = pathlib.Path(tmp) / 'Molsans-base.ttf'
     font.save(ttf)
     checked = TTFont(ttf, recalcTimestamp=False)
-    assert len(checked.getBestCmap()) == len(data)
+    assert checked.getBestCmap() == cmap
     build_family(ttf, out_dir)

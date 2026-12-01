@@ -1,14 +1,40 @@
 import CoreGraphics
 import Foundation
 
-// Offset the filled outline instead of the design skeleton. This keeps
-// the hand-drawn joins and counters intact when adding a small web weight.
-let width = Double(CommandLine.arguments[1])!
-let input = try JSONSerialization.jsonObject(with: FileHandle.standardInput.readDataToEndOfFile()) as! [String: [[Double]]]
+struct GlyphDrawing: Decodable {
+    let commands: [[Double]]
+    let width: Double
+}
+
+func lighten(_ filled: CGPath, name: String, by width: CGFloat) -> CGPath {
+    let zero = ["zero", "uni2070", "uni2080"].contains(name)
+    // Close tiny seams at sharp reversals before insetting the integer outline.
+    let seal: CGFloat = ["V", "v", "w", "uni0394", "M.science"].contains(name) ? 3 : 0
+    var parts = filled.componentsSeparated(using: .winding)
+    if zero {
+        // The ring is the widest component. Its floating slash needs a smaller inset.
+        parts.sort { $0.boundingBoxOfPath.width > $1.boundingBoxOfPath.width }
+    }
+    let result = CGMutablePath()
+    for (index, part) in parts.enumerated() {
+        var base = part
+        if seal > 0 {
+            let edge = part.copy(strokingWithWidth: seal, lineCap: .round, lineJoin: .round, miterLimit: 2)
+            base = part.union(edge, using: .winding).normalized(using: .winding)
+        }
+        let inset = width * (zero && index > 0 ? 0.58 : 1) + seal
+        let rim = base.copy(strokingWithWidth: inset, lineCap: .round, lineJoin: .round, miterLimit: 2)
+        result.addPath(base.subtracting(rim, using: .winding))
+    }
+    return result
+}
+
+let input = try JSONDecoder().decode([String: GlyphDrawing].self,
+                                     from: FileHandle.standardInput.readDataToEndOfFile())
 var result = [String: [[Double]]]()
-for (name, commands) in input {
+for (name, drawing) in input {
     let source = CGMutablePath()
-    for row in commands {
+    for row in drawing.commands {
         func point(_ i: Int) -> CGPoint { CGPoint(x: row[i], y: row[i+1]) }
         switch Int(row[0]) {
         case 0: source.move(to: point(1))
@@ -23,10 +49,15 @@ for (name, commands) in input {
         continue
     }
     let filled = source.normalized(using: .winding)
-    let rim = filled.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 2)
-    let thick = filled.union(rim, using: .winding).normalized(using: .winding)
+    let adjusted: CGPath
+    if drawing.width < 0 {
+        adjusted = lighten(filled, name: name, by: -drawing.width)
+    } else {
+        let rim = filled.copy(strokingWithWidth: drawing.width, lineCap: .round, lineJoin: .round, miterLimit: 2)
+        adjusted = filled.union(rim, using: .winding)
+    }
     var outline = [[Double]]()
-    thick.applyWithBlock { entry in
+    adjusted.normalized(using: .winding).applyWithBlock { entry in
         let t = entry.pointee.type
         let count = t == .moveToPoint || t == .addLineToPoint ? 1 : t == .addQuadCurveToPoint ? 2 : t == .addCurveToPoint ? 3 : 0
         var row = [Double(t.rawValue)]

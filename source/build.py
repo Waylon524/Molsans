@@ -8,6 +8,7 @@ from fontTools.agl import UV2AGL
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.transformPen import TransformPen
 from family import VERSION, build_family
+from science_symbols import add_science_symbols
 import json, subprocess, base64, html, pathlib, zipfile
 
 # Coordinates in font space, 1000 UPM. Tube-like curves share tangent geometry
@@ -60,7 +61,7 @@ g('W',887,(84,'M69 712 L235 42 Q242 19 251 43 L270.191176 101'),(75,'M310.227941
 g('X',616,'M79 696 L537 24 M537 696 L79 24')
 g('Y',600,'M67 704 L300 350 L533 704 M300 350 V0')
 g('Z',592,'M61 680 H519 L68 40 H545')
-g('a',553,'M525 47 L504 40 C467 28 452 51 452 96 V353 C452 448 398 494 270 494 C158 494 82 396 82 261 C82 130 148 31 270 31 C381 31 452 115 452 261')
+g('a',553,'M525 49 C520 47 515 46 510 46 C478 46 452 72 452 104 V353 C452 448 398 494 270 494 C158 494 82 396 82 261 C82 130 148 31 270 31 C381 31 452 115 452 261')
 g('b',561,'M102 0 V754 M104 389 C133 451 194 493 282 493 C399 493 477 400 477 264 C477 129 400 31 283 31 C194 31 138 75 103 138')
 g('c',494,'M412 435 C365 476 318 493 267 493 C156 493 82 396 82 263 C82 133 153 32 268 32 C327 32 380 55 423 97')
 g('d',561,'M459 0 V754 M457 387 C430 449 371 494 281 494 C161 494 84 397 84 261 C84 127 159 31 281 31 C371 31 427 79 456 143')
@@ -82,7 +83,7 @@ g('u',548,'M446 0 V525 M445 154 C406 75 339 31 253 31 C154 31 102 103 102 212 V5
 g('v',496,'M59 509 L236 49 Q248 20 260 49 L437 509')
 g('w',729,'M59 512 L185 46 Q192 22 201 47 L224 106',(74,'M215 83 L352 432 Q363 465 374 432 L513 82'),'M503 107 L527 47 Q536 22 543 46 L670 512')
 g('x',494,'M58 508 L436 24 M436 508 L58 24')
-g('y',497,'M58 507 L242 55 M438 507 L210 -76 C176 -157 141 -188 70 -185')
+g('y',497,'M58 507 L248 40 M438 507 L210 -76 C176 -157 141 -188 70 -185')
 g('z',474,'M66 483 H404 L68 42 H427')
 g('.',228,(93,'M113 0 L113 95'))
 g(',',234,(78,'M135 96 L89 -63'))
@@ -109,6 +110,7 @@ g('7',610,'M91 679 H521 L234 12')
 g('8',610,'M313 375 C193 375 119 435 119 526 C119 628 196 686 313 686 C430 686 506 629 506 526 C506 435 431 375 313 375 Z M313 375 C177 375 96 311 96 205 C96 96 179 33 313 33 C449 33 529 94 529 205 C529 311 447 375 313 375 Z')
 g('9',610,'M92 83 C143 45 219 33 288 33 C447 33 516 169 516 383 C516 577 446 686 306 686 C187 686 103 607 103 489 C103 368 185 299 301 299 C394 299 462 339 510 414')
 g(' ',273)
+g('\u2009',167)  # One sixth of an em, shared by the two narrow spaces.
 g('’',210,(77,'M126 710 L81 561'))
 g("'",200,(77,'M100 711 V563'))
 g('&',688,'M601 37 L259 363 C165 454 137 497 137 559 C137 635 195 688 280 688 C360 688 413 638 413 562 C413 490 362 443 269 395 C148 333 88 273 88 181 C88 93 167 33 273 33 C397 33 507 122 551 354')
@@ -169,6 +171,7 @@ g('≤',555,(62,'M473 530 L91 337 L473 145 M75 36 H480'))
 g('≥',555,(62,'M82 530 L464 337 L82 145 M75 36 H480'))
 g('⁺',315,(50,'M45 552 H270 M158 439 V665'))
 g('⁻',315,(50,'M45 552 H270'))
+add_science_symbols(g)
 
 # Scale the digit skeletons and compensate their strokes at annotation sizes.
 # The two rows share the same drawing, spacing and tabular advance.
@@ -176,7 +179,12 @@ def script_digit(char, digit, baseline):
     scale = 0.56
     widths[char] = 354
     data[char] = []
-    for stroke in data[digit]:
+    strokes = data[digit]
+    if digit == '0':
+        # Scale the original bowl around a shorter, lighter slash for Bold clearance.
+        bowl, _ = strokes
+        strokes = [bowl, [[50], [0, 269, 302], [1, 366, 435]]]
+    for stroke in strokes:
         commands = [[stroke[0][0] * scale + 6]]
         for op, *coords in stroke[1:]:
             points = [(x * scale + 6, y * scale + baseline)
@@ -313,6 +321,7 @@ outlines.update(json.loads(subprocess.check_output(['./boolean'],input=json.dump
 # The quarter-ellipse is rotated or reflected to match each shoulder.
 # p and q keep their counters, and only the marked upper join is replaced.
 shoulders={
+    'h':(1,1,*targets['n'][0]),
     'p':(1,1,145,373,282,450),
     'q':(-1,1,-416,373,-281,450),
     'u':(-1,-1,-403,-172,-253,-74),
@@ -386,6 +395,8 @@ for c,path in outlines.items():
 font.setupGlyphOrder(list(gs))
 cmap = {ord(c): n for c, n in names.items() if len(c) == 1}
 cmap[ord('µ')] = cmap[ord('μ')]
+cmap[0x00A0] = names[' ']
+cmap[0x202F] = names['\u2009']
 font.setupCharacterMap(cmap)
 font.setupGlyf(gs)
 font.setupHorizontalMetrics(metrics)
@@ -403,7 +414,8 @@ font.setupNameTable({
     'licenseDescription': 'Licensed under the MIT License.',
     'licenseInfoURL': 'https://github.com/Waylon524/Molsans/blob/main/LICENSE',
 })
-font.setupOS2(version=4,sTypoAscender=900,sTypoDescender=-235,sTypoLineGap=0,usWinAscent=900,usWinDescent=244,usWeightClass=400,fsType=0,achVendID="MOLS",sxHeight=525,sCapHeight=720,fsSelection=192)
+# The Black f with a combining ring above reaches 995 units.
+font.setupOS2(version=4,sTypoAscender=900,sTypoDescender=-235,sTypoLineGap=0,usWinAscent=1000,usWinDescent=272,usWeightClass=400,fsType=0,achVendID="MOLS",sxHeight=525,sCapHeight=720,fsSelection=192)
 font.setupPost()
 font.font['head'].macStyle=0
 font.font['head'].fontRevision=float(VERSION)
@@ -415,6 +427,11 @@ pairs.update({'fa':-64,'fc':-67,'fd':-68,'fe':-68,'fg':-66,'fo':-70,'fq':-68,
               'fC':-21,'fG':-21,'fO':-21,'fQ':-21})
 pairs.update({'“A':-44,'“T':-34,'“V':-32,'“W':-28,'‘A':-40,'’s':-22,
               'T.':-57,'V.':-54,'W.':-40,'A”':-40,'r”':-18})
+pairs.update({
+    'lo': -28, 'le': -22, 'la': -20,
+    'Va': -36, 'Vo': -36, 'We': -26, 'Fa': -24, 'Fe': -24,
+    'T,': -48, 'V,': -46, 'W,': -34,
+})
 # Positive spacing only where aligned vertical flanks are close; these
 # are final per-pair values (in design units), not global tracking.
 vertical_pairs = {'db': 22,
@@ -1267,22 +1284,14 @@ curve_pairs = {'ba': 24,
  'US': 1}
 curve_pairs.pop("Mo",None)  # keep the approved brand/context pair
 pairs.update(curve_pairs)
+pairs.update({'5′': -55, '5″': -55, 'Tu': -30, 'Tw': -35})
 def variants(c):
     return ['M','M.low'] if c=='M' else [names[c]]
 low_pairs=''.join(f'pos {x} {y} {value};\n'
     for (a,b),value in (vertical_pairs | curve_pairs).items() if 'M' in (a,b)
     for x in variants(a) for y in variants(b) if 'M.low' in (x,y))
 features='feature kern {\n'+''.join(f'pos {names[a]} {names[b]} {i};\n' for (a,b),i in pairs.items())+'pos M.low o -12;\n'+low_pairs+'} kern;'
-lowercase=' '.join('abcdefghijklmnopqrstuvwxyz')
 features='languagesystem DFLT dflt; languagesystem latn dflt;\n'+features
-features+=f"\n@lower = [{lowercase}]; feature calt {{ sub M' @lower by M.low; }} calt;"
-features += """
-feature ss01 {
-    featureNames { name "Scientific M"; };
-    sub M by M.science;
-    sub M.low by M.science;
-} ss01;
-"""
 addOpenTypeFeaturesFromString(font.font,features)
 # Keep deterministic timestamps and derive the shipping family from this base.
 import tempfile

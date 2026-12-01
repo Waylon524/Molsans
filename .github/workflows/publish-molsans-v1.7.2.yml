@@ -1,0 +1,60 @@
+name: Publish Molsans v1.7.2
+on:
+  push:
+    branches: ['release/publish-v1.7.2']
+    paths: ['.github/workflows/publish-molsans-v1.7.2.yml']
+permissions:
+  contents: write
+concurrency: molsans-release-v1.7.2
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: eaa754d75bb58e808726effbda2f5c043497161c
+          persist-credentials: false
+      - name: Verify fonts and publish the two downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "eaa754d75bb58e808726effbda2f5c043497161c"
+          cp dist/Molsans-Family.zip Molsans-v1.7.2.zip
+          sha256sum --check <<'CHECKSUMS'
+          2a5a28a64783c2069d8e795909a828091ea856744bc3e24c2997bbdf16933fad  Molsans-v1.7.2.zip
+          26dfefb323c2f15b78d9b29f889b6858f65b5bfad17623b08003cc41a02b2cb0  dist/sc/MolsansSC-Regular.ttf
+          43a37b8b10f7355343f7d8bb8db73648352bf94e3d59ac2186a285571a02fdd7  dist/sc/MolsansSC-Regular.woff2
+          CHECKSUMS
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+          root = Path('dist/sc')
+          names = ('MolsansSC-Regular.ttf', 'MolsansSC-Regular.woff2', 'OFL.txt', 'MIT-Molsans.txt')
+          bundle = 'Molsans-SC-Regular-v1.0.zip'
+          with ZipFile(bundle, 'w') as archive:
+              for name in names:
+                  entry = ZipInfo(name)
+                  entry.create_system = 3
+                  entry.external_attr = 0o100644 << 16
+                  archive.writestr(entry, (root / name).read_bytes(), compress_type=ZIP_DEFLATED)
+          with ZipFile(bundle) as archive:
+              assert archive.namelist() == list(names)
+              assert all(archive.read(name) == (root / name).read_bytes() for name in names)
+          PY
+          cat > "$RUNNER_TEMP/molsans-notes.md" <<'NOTES'
+          ### 下载
+          
+          - **Molsans-SC-Regular-v1.0.zip** 适合中文与西文混排。内含 400 字重的桌面 TTF、网页 WOFF2 和许可文件，覆盖 GB 2312 的全部 6,763 个汉字。
+          - **Molsans-v1.7.2.zip** 内含拉丁字族从 Thin 到 Black 的九档字重，每档均提供 TTF 和 WOFF2。支持英语、西班牙语、法语、葡萄牙语、意大利语、加泰罗尼亚语和德语。
+          
+          ### 字形更新
+          
+          西文字体加厚了上方重音，调整了大写 `ẞ` 的右肩，并将小写 `ā` 的横线上移，改善小字号的可读性。简体中文版将 Molsans 的西文和科学符号与中文字符整合，调整了「子」「水」等字的转折与钩形。
+          
+          Molsans 拉丁字族采用 MIT 许可。Molsans SC Regular 采用 SIL Open Font License 1.1，中文包附有思源黑体的版权及许可文本，以及 Molsans 原作的 MIT 声明。
+          NOTES
+          gh release create v1.7.2 Molsans-v1.7.2.zip Molsans-SC-Regular-v1.0.zip \
+            --repo Waylon524/Molsans --target eaa754d75bb58e808726effbda2f5c043497161c \
+            --title 'Molsans v1.7.2 · Molsans SC Regular v1.0' --notes-file "$RUNNER_TEMP/molsans-notes.md" --latest

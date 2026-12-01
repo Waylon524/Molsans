@@ -2,9 +2,9 @@
 
 Molsans is a Latin sans-serif typeface designed for [Molstage](https://molstage.com/en/). Its double-arch M, curved lowercase l, and rounded joins give it a quiet signature alongside scientific illustrations.
 
-Molsans 是为 Molstage 设计的拉丁无衬线字体。v1.6 提供从 Thin 到 Black 的九个独立字重（100–900）。每档覆盖 163 个 Unicode 码位，包含英文字母、等宽数字、完整 ASCII 标点，以及科学图注常用的希腊字母、上下标、运算符和组合附加符号。中英混排时可搭配中文字体。
+Molsans 是为 Molstage 设计的拉丁无衬线字体。v1.7.2 提供从 Thin 到 Black 的九个独立字重（100–900）。每档覆盖 246 个 Unicode 码位，支持英语、西班牙语、法语、葡萄牙语、意大利语、加泰罗尼亚语和德语的常用正文与科学图注。中英混排时可搭配中文字体。
 
-![Molsans v1.6 showing scientific symbols, accents, unit spacing and optical adjustments](docs/specimen-v1.6.png)
+![Accent and capital sharp S comparison in Molsans v1.7 and v1.7.1](docs/review-v1.7.1-accents.png)
 
 [Online specimen and font details / 在线样张](https://molstage.com/molsans)
 
@@ -28,7 +28,26 @@ Install the TTF files for desktop use, or use the WOFF2 files on the web.
 
 [GitHub releases](https://github.com/Waylon524/Molsans/releases)
 
-## New in v1.6
+## Changes in v1.7.2
+
+- The macron on lowercase `ā` sits 24 units (0.024 em) higher for small text. Both `Ā` and `ā` support precomposed and decomposed input.
+- [Small-size comparison / 小字号对照](docs/review-v1.7.2-amacron.png)
+
+## Changes in v1.7.1
+
+- Redrawn upper accents give the diaeresis dots, macron, acute, grave, circumflex, tilde and ring more ink at text sizes across all nine weights. Regular has 92-unit dots with an 80-unit gap, and a 68-unit macron. Thin, ExtraLight and Light also have larger dots on `i` and `j`.
+- The upper-right shoulder of the capital sharp S (`ẞ`) now turns smoothly into its diagonal.
+
+## Changes in v1.7
+
+[Six-language specimen / 六语排版样张](docs/specimen-v1.7.png)
+
+- All nine weights cover the core letters of Spanish, French, Portuguese, Italian, Catalan and German. Composed and decomposed spellings have matching placement, advances and contextual M selection in words such as `Müller`. Narrow letters have optical kerning for overhanging accents.
+- Dedicated drawings of `Æ æ Œ œ ß ẞ` support forms such as `cœur`, `Straße` and `GRÖẞE`. Grave, acute, circumflex, tilde and cedilla marks join the existing macron, diaeresis and ring.
+- In `cèl·lula` and `CÈL·LULA`, the middle dot is smaller and centred between the stems. Legacy spellings with `ŀ` or `Ŀ` have the same layout. Scientific units such as `kJ·mol⁻¹` use the original middle dot.
+- Publishing additions include `¿ ¡ „ ‚ ‹ › € ‰ § † ‡`, typographic and nonbreaking hyphens, and the ordinal indicators `ª º`. French ordinal endings such as `1ᵉʳ` and `2ᵈ` can use encoded superior letters or the OpenType `sups` feature.
+
+## Changes in v1.6
 
 - The new Greek letters `γ δ κ λ σ`, relations `≈ ≠` and arrows `← ↔` cover labels such as `IFN-γ`, `NF-κB`, `λ = 488 nm` and `3′←5′`.
 - Thin space (U+2009) and narrow no-break space (U+202F) each measure 167 units in the 1000-unit em. No-break space (U+00A0) has the ordinary space width. Use the narrow no-break space in labels such as `37 °C`.

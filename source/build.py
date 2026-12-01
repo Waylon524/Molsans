@@ -9,6 +9,8 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.transformPen import TransformPen
 from family import VERSION, build_family
 from science_symbols import add_science_symbols
+from latin_punctuation import add_publishing_strokes
+from western_letters import add_western_letters
 import json, subprocess, base64, html, pathlib, zipfile
 
 # Coordinates in font space, 1000 UPM. Tube-like curves share tangent geometry
@@ -172,6 +174,8 @@ g('≥',555,(62,'M82 530 L464 337 L82 145 M75 36 H480'))
 g('⁺',315,(50,'M45 552 H270 M158 439 V665'))
 g('⁻',315,(50,'M45 552 H270'))
 add_science_symbols(g)
+add_western_letters(g)
+add_publishing_strokes(g, data)
 
 # Scale the digit skeletons and compensate their strokes at annotation sizes.
 # The two rows share the same drawing, spacing and tabular advance.

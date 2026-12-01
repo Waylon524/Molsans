@@ -1,7 +1,9 @@
 """Build the Molsans static weight family from the base drawing."""
 import argparse
+from collections import defaultdict
+from functools import lru_cache
 import json
-from math import hypot
+from math import ceil, floor, hypot
 from pathlib import Path
 import subprocess
 import string
@@ -9,14 +11,17 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+from fontTools.misc.bezierTools import segmentSegmentIntersections
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
+from catalan import CATALAN_FEATURE, add_catalan
 from diacritics import ACCENT_BASES, DOTLESS_FEATURE, add_diacritics
+from latin_punctuation import FRENCH_SUPERIORS, add_publishing_forms
 
-VERSION = '1.600'
+VERSION = '1.702'
 
 # Extra bearing only where a preceding contour approaches the left end
 # of the t/f crossbar. The values already allow for both thicker edges.
@@ -159,7 +164,70 @@ def adjust_outlines(font, width, extra_advance, helper):
         font['hmtx'][name] = advance + extra_advance + mark_advances.get(name, 0), bearing + glyph.xMin - original_min
 
 
-def compile_layout(font, mark_features):
+def space_narrow_accents(font, pairs, weight):
+    """Open pairs only where a neighbouring outline approaches the accent on I/i."""
+    glyph_set = font.getGlyphSet()
+    cmap = font.getBestCmap()
+    glyf = font['glyf']
+    metrics = font['hmtx']
+    accents = {}
+    for char in 'îïÎÏ':
+        name = cmap[ord(char)]
+        component = glyf[name].components[1]
+        mark = glyf[component.glyphName]
+        accents[name] = component.y + mark.yMin, component.y + mark.yMax
+    lowest = min(low for low, high in accents.values())
+    highest = max(high for low, high in accents.values())
+
+    scan_extent = 2 * font['head'].unitsPerEm
+
+    @lru_cache(maxsize=None)
+    def upper_edges(name):
+        pen = OutlinePen(glyph_set)
+        glyph_set[name].draw(pen)
+        edges = {}
+        for op, *coords in pen.data:
+            points = list(zip(coords[::2], coords[1::2]))
+            if op == 0:
+                start = previous = points[0]
+                continue
+            segment = [previous, *(points or [start])]
+            previous = segment[-1]
+            ys = [p[1] for p in segment]
+            # Sample off the integer grid to avoid coinciding with flat tops.
+            start_y = max(lowest, min(ys))
+            end_y = min(highest, max(ys))
+            for y in range(ceil((start_y - .5) / 4) * 4, floor(end_y - .5) + 1, 4):
+                scan = ((-scan_extent, y + .5), (scan_extent, y + .5))
+                for hit in segmentSegmentIntersections(segment, scan):
+                    x = hit.pt[0]
+                    left, right = edges.get(y, (x, x))
+                    edges[y] = min(x, left), max(x, right)
+        return edges
+
+    # Heavier ink needs a little more surrounding white.
+    target = 26 + weight // 300
+    for accent, (bottom, top) in accents.items():
+        for other in font.getGlyphOrder():
+            body = glyf[other]
+            if (not body.numberOfContours or not metrics[other][0]
+                    or body.yMax <= bottom or body.yMin >= top):
+                continue
+            for left, right in ((other, accent), (accent, other)):
+                key = left, right
+                old = pairs.get(key, 0)
+                advance = metrics[left][0] + old
+                if advance + glyf[right].xMin - glyf[left].xMax >= target:
+                    continue
+                first, second = upper_edges(left), upper_edges(right)
+                rows = first.keys() & second.keys()
+                gap = min((advance + second[y][0] - first[y][1] for y in rows
+                           if bottom <= y + .5 <= top), default=target)
+                if gap < target:
+                    pairs[key] = old + ceil(target - gap)
+
+
+def compile_layout(font, mark_features, weight):
     pairs = {}
     for lookup in font['GPOS'].table.LookupList.Lookup:
         assert lookup.LookupType == 2
@@ -183,23 +251,37 @@ def compile_layout(font, mark_features):
         if second == 'M':
             pairs[first, 'M.science'] = value
     pairs['M.science', 'M.science'] = pairs['M', 'M']
-    accented = {base: variant for variant, base in ACCENT_BASES.items()}
-    accented.update({'i': 'i.dotless', 'j': 'j.dotless'})
+    # Match the visible side of the letter at each end of a pair. For example,
+    # œ takes the incoming kerning of o and the outgoing kerning of e.
+    incoming, outgoing = defaultdict(list), defaultdict(list)
+    for variant, base in {**ACCENT_BASES, 'i.dotless': 'i', 'j.dotless': 'j'}.items():
+        incoming[base].append(variant)
+        outgoing[base].append(variant)
+    for char, left, right in [('Æ', 'A', 'E'), ('æ', 'a', 'e'), ('Œ', 'O', 'E'),
+                              ('œ', 'o', 'e'), ('ß', 'b', 's'), ('ẞ', 'B', 'S')]:
+        name = cmap[ord(char)]
+        incoming[left].append(name)
+        outgoing[right].append(name)
+    incoming['L'].append('Ldot')
+    incoming['l'].append('ldot')
     for (first, second), value in list(pairs.items()):
-        pairs[accented.get(first, first), second] = value
-        pairs[first, accented.get(second, second)] = value
-        pairs[accented.get(first, first), accented.get(second, second)] = value
+        for left in [first, *outgoing[first]]:
+            for right in [second, *incoming[second]]:
+                pairs[left, right] = value
+    space_narrow_accents(font, pairs, weight)
 
     def glyphs(chars):
         return ' '.join(cmap[ord(char)] for char in chars)
 
     pair_rules = ''.join(f'pos {a} {b} {v};\n' for (a, b), v in sorted(pairs.items()) if v)
+    lower_accents = ' '.join(name for name, base in ACCENT_BASES.items() if base.islower())
     features = f"""
 languagesystem DFLT dflt;
 languagesystem latn dflt;
 languagesystem grek dflt;
 {DOTLESS_FEATURE}
-@lower = [{glyphs(string.ascii_lowercase + 'åö')} i.dotless j.dotless];
+{CATALAN_FEATURE}
+@lower = [{glyphs(string.ascii_lowercase + 'æœßŀ')} {lower_accents} i.dotless j.dotless];
 feature calt {{
     lookupflag IgnoreMarks;
     sub M' @lower by M.low;
@@ -211,6 +293,7 @@ feature ss01 {{
 }} ss01;
 feature sups {{
     sub [{glyphs('0123456789+−-')}] by [{glyphs('⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻')}];
+    sub [{glyphs('ders')}] by [{glyphs(FRENCH_SUPERIORS)}];
 }} sups;
 feature subs {{
     sub [{glyphs('0123456789')}] by [{glyphs('₀₁₂₃₄₅₆₇₈₉')}];
@@ -278,7 +361,9 @@ def build_family(source, output):
             if width:
                 adjust_outlines(font, width, extra_advance, helper)
             mark_features = add_diacritics(font)
-            compile_layout(font, mark_features)
+            add_catalan(font)
+            add_publishing_forms(font)
+            compile_layout(font, mark_features, weight)
             identity(font, style, weight)
             glyphs = (font['glyf'][name] for name in font.getGlyphOrder())
             visible = [g for g in glyphs if g.numberOfContours]

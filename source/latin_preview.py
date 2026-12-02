@@ -16,12 +16,11 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 from noto_letters import apply_letters
 from noto_symbols import MISSING, add_relations
-from family import FACES as MOLSANS_WEIGHTS
+from family import FACES as MOLSANS_WEIGHTS, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 PREVIEW = ROOT / 'dist/preview'
 FAMILY = 'Molsans Preview'
-VERSION = '0.207'
 NOTO_SHA256 = '7b8cac46a1c86d2533a616b1fcf4e1926b8e39bda69034508b0df96791f56d97'
 FACES = [(style, weight) for style, weight, *_ in MOLSANS_WEIGHTS]
 

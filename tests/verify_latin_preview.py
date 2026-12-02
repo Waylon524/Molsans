@@ -195,7 +195,8 @@ def verify(donor_path=None):
             for f in (font,web):
                 assert f['OS/2'].usWeightClass == weight
                 assert f['name'].getDebugName(16) == 'Molsans Preview'
-                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 0.207'
+                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.704'
+                assert abs(f['head'].fontRevision-1.704) < 1/65536
                 assert f['name'].getDebugName(17) == style
                 assert f['name'].getDebugName(1) == ('Molsans Preview' if style in ('Regular','Bold') else f'Molsans Preview {style}')
                 assert f['name'].getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
@@ -300,4 +301,4 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('noto', nargs='?', type=Path)
     verify(parser.parse_args().noto)
-    print('Molsans Preview 0.207 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')
+    print('Molsans Preview v1.7.4 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')

@@ -37,13 +37,14 @@ def add_han(font, glyphs, advances=None):
     font["OS/2"].recalcUnicodeRanges(font)
 
 
-def name_font(font, family, postscript, version, notices=None):
-    full_name = family + " Regular"
+def name_font(font, family, postscript, version, notices=None, *, style="Regular"):
+    full_name = f"{family} {style}"
     base_version = font["name"].getDebugName(5)
     values = {
-        1: family, 2: "Regular", 3: f"{postscript}:{version}", 4: full_name,
+        1: family if style in ("Regular", "Bold") else full_name,
+        2: "Bold" if style == "Bold" else "Regular", 3: f"{postscript}:{version}", 4: full_name,
         5: f"Version {version}; base {base_version}",
-        6: postscript, 16: family, 17: "Regular",
+        6: postscript, 16: family, 17: style,
     }
     if notices:
         values.update(notices)

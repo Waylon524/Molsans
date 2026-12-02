@@ -21,6 +21,29 @@ ACCENT = "#315c50"
 RULE = "#cbd1c9"
 
 
+def render_weights():
+    sheet = Image.new("RGB", (1056, 780), PAPER)
+    draw = ImageDraw.Draw(sheet)
+    face = ImageFont.truetype(str(REGULAR), 37)
+    label = face.font_variant(size=18)
+    draw.text((40, 61), "Molsans SC", font=face, fill=INK, anchor="ls")
+    draw.text((1016, 60), "简体中文 · 九档字重", font=label, fill=ACCENT, anchor="rs")
+    draw.line((40, 87, 1016, 87), fill=INK, width=2)
+    for i, style in enumerate(("Thin", "ExtraLight", "Light", "Regular", "Medium",
+                               "SemiBold", "Bold", "ExtraBold", "Black"), start=1):
+        baseline = 70 + i * 75
+        font = ImageFont.truetype(str(REGULAR.with_name(f"MolsansSC-{style}.ttf")), 47)
+        draw.text((40, baseline), str(i * 100), font=label, fill=ACCENT, anchor="ls")
+        draw.text((112, baseline), style, font=label, fill=INK, anchor="ls")
+        draw.text((262, baseline), "分子生物学  H₂O", font=font, fill=INK, anchor="ls")
+        draw.text((732, baseline), "水通道蛋白 · 5 μm", font=font.font_variant(size=24),
+                  fill=INK, anchor="ls")
+        if i < 9:
+            draw.line((40, baseline + 21, 1016, baseline + 21), fill=RULE)
+    DOCS.mkdir(parents=True, exist_ok=True)
+    sheet.save(DOCS / "molsans-sc-weights.png")
+
+
 def render_regular():
     sheet = Image.new("RGB", (1000, 606), PAPER)
     draw = ImageDraw.Draw(sheet)
@@ -197,11 +220,14 @@ if __name__ == "__main__":
     group.add_argument("--rounded", action="store_true", help="compare the Rounded and Regular faces")
     group.add_argument("--hooks", action="store_true", help="compare original and lifted vertical hooks")
     group.add_argument("--folds", action="store_true", help="compare the diagonal folds of 子 and 水")
+    group.add_argument("--weights", action="store_true", help="compare the nine static SC faces")
     parser.add_argument("--reference", type=Path, help="previous Molsans SC Regular TTF for the fold comparison")
     args = parser.parse_args()
     if args.folds != (args.reference is not None):
         parser.error("use --folds and --reference PATH together")
-    if args.folds:
+    if args.weights:
+        render_weights()
+    elif args.folds:
         render_folds(args.reference)
     elif args.corners:
         render_corners()

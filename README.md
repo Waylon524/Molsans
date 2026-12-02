@@ -1,16 +1,32 @@
 # Molsans
 
-Molsans is a Latin sans-serif typeface designed for [Molstage](https://molstage.com/en/). Its double-arch M, curved lowercase l, and rounded joins give it a quiet signature alongside scientific illustrations.
+Molsans 为 Molstage 的科学图注与正文设计。两套拉丁字体支持日常多语言排版和 H₂O、Ca²⁺ 等科学记号。
 
-Molsans 是为 Molstage 设计的拉丁无衬线字体。v1.7.2 提供从 Thin 到 Black 的九个独立字重（100–900）。每档覆盖 246 个 Unicode 码位，支持英语、西班牙语、法语、葡萄牙语、意大利语、加泰罗尼亚语和德语的常用正文与科学图注。中英混排时可搭配中文字体。
+Molsans and Molsans Preview are two independently installable Latin font families for Molstage, each with nine weights. Molsans uses original outlines. Molsans Preview adapts Noto Sans 2.015.
 
-![Accent and capital sharp S comparison in Molsans v1.7 and v1.7.1](docs/review-v1.7.1-accents.png)
+## 拉丁字体下载 · Latin editions
 
-[Online specimen and font details / 在线样张](https://molstage.com/molsans)
+两套字体都提供从 Thin（100）到 Black（900）的九个字重，可同时安装。在应用的字体菜单中按下表的家族名称选择。
 
-## Download
+| | Molsans v1.7.4 | Molsans Preview v0.207 |
+| --- | --- | --- |
+| 设计 | 自绘拉丁字母、数字和科学符号，包含手绘科学上下标与双拱 M | 以 Noto Sans 为底稿，重绘 M、S、G、a、e、g、λ 等字形，科学上下标沿用同字重的 Noto Sans |
+| 安装后名称 | **Molsans** | **Molsans Preview** |
+| 下载 | [九字重 ZIP（TTF、WOFF2）](dist/Molsans-Family.zip?raw=true) | [九字重 ZIP（TTF、WOFF2、CSS）](dist/preview/Molsans-Preview.zip?raw=true) |
+| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重](docs/review-preview-v0.207-weights.png) · [字母与数字（PDF）](docs/Molsans-Preview-v0.207-Repertoire.pdf) |
+| 字体许可 | [MIT](LICENSE) | [SIL OFL 1.1](dist/preview/OFL-Noto.txt) |
 
-[Download all nine weights / 下载全套字体（ZIP）](dist/Molsans-Family.zip)
+![相同字号下的两套 Molsans，左为自绘版，右为 Noto Sans 改绘版](docs/molsans-latin-editions.png)
+
+简体中文版使用独立的字体家族 **Molsans SC**。[下载已发布的 Molsans SC Regular v1.0](https://github.com/Waylon524/Molsans/releases/download/v1.7.2/Molsans-SC-Regular-v1.0.zip) · [Molsans 在线样张](https://molstage.com/molsans)
+
+## Molsans Preview v0.207
+
+S 和 s 的两端向内弯曲，G 的右下弧随字重向外舒展。æ 的横画沿同一条斜线贯通两侧，粗字重的左下字腔留出额外空间。新版保留双拱 M、直杆 I、无小耳 g 和左脚上挑的 λ。网页使用字体包内的 `woff2/molsans-preview.css`，通过 `font-weight` 选择 100–900。
+
+## Molsans v1.7.4 · 自绘版
+
+自绘版加厚科学上下标，并将 λ 左脚的末端收成上挑的弧线。[λ 修改对照](docs/review-v1.7.4-lambda.png)
 
 Install the TTF files for desktop use, or use the WOFF2 files on the web.
 
@@ -111,6 +127,13 @@ python -m pip install -r requirements.txt
 python tests/verify.py
 ```
 
+To build and validate Molsans Preview, install the same Python dependencies and supply the original Noto Sans 2.015 variable font.
+
+```sh
+python source/latin_preview.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
+python tests/verify_latin_preview.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
+```
+
 ## License
 
-The fonts and repository material are released under the [MIT License](LICENSE).
+Molsans Preview fonts are distributed under the [SIL Open Font License 1.1](dist/preview/OFL-Noto.txt). The original Molsans fonts and project code use the [MIT License](LICENSE). Both ZIP archives include their respective notices.

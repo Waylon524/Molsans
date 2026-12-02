@@ -21,7 +21,7 @@ from catalan import CATALAN_FEATURE, add_catalan
 from diacritics import ACCENT_BASES, DOTLESS_FEATURE, add_diacritics
 from latin_punctuation import FRENCH_SUPERIORS, add_publishing_forms
 
-VERSION = '1.702'
+VERSION = '1.704'
 
 # Extra bearing only where a preceding contour approaches the left end
 # of the t/f crossbar. The values already allow for both thicker edges.
@@ -98,6 +98,49 @@ def space_heavy_symbols(name, commands, growth):
     return contour * step
 
 
+def weighted_glyph(commands, glyf, shift=0):
+    pen = TTGlyphPen(None)
+    convert = Cu2QuPen(TransformPen(pen, (1, 0, 0, 1, shift, 0)), max_err=.6, reverse_direction=True)
+    for op, *coords in commands:
+        getattr(convert, ['moveTo', 'lineTo', 'qCurveTo', 'curveTo', 'closePath'][op])(
+            *zip(coords[::2], coords[1::2]))
+    glyph = pen.glyph()
+    glyph.recalcBounds(glyf)
+    return glyph
+
+
+def strengthen_scripts(font, helper, weight):
+    """Thicken the finished annotation strokes inside their original ink boxes."""
+    cmap, glyf = font.getBestCmap(), font['glyf']
+    glyphs = font.getGlyphSet()
+    drawings = {}
+    for char in '⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉⁺⁻' + FRENCH_SUPERIORS:
+        name = cmap[ord(char)]
+        pen = OutlinePen(glyphs)
+        glyphs[name].draw(pen)
+        # The heavy zeros need extra white on either side of the floating slash.
+        growth = 8 if char in '⁰₀' and weight >= 700 else 14
+        drawings[name] = {'commands': pen.data, 'width': growth}
+
+    result = json.loads(subprocess.check_output([helper], input=json.dumps(drawings).encode()))
+    for name, commands in result.items():
+        original = glyf[name]
+        glyph = weighted_glyph(commands, glyf)
+        sx = (original.xMax - original.xMin) / (glyph.xMax - glyph.xMin)
+        sy = (original.yMax - original.yMin) / (glyph.yMax - glyph.yMin)
+        # The minus is itself a single horizontal stroke. Let it thicken
+        # equally above and below its original centreline.
+        if name == cmap[ord('⁻')]:
+            sy = 1
+        cy = (original.yMax + original.yMin) / 2
+        mid = (glyph.yMax + glyph.yMin) / 2
+        for i, (x, y) in enumerate(glyph.coordinates):
+            glyph.coordinates[i] = (round(original.xMin + (x - glyph.xMin) * sx),
+                                    round(cy + (y - mid) * sy))
+        glyph.recalcBounds(glyf)
+        glyf[name] = glyph
+
+
 def adjust_outlines(font, width, extra_advance, helper):
     glyphset = font.getGlyphSet()
     outlines = {}
@@ -144,14 +187,7 @@ def adjust_outlines(font, width, extra_advance, helper):
             continue
         original_min = glyf[name].xMin
         advance, bearing = font['hmtx'][name]
-        pen = TTGlyphPen(None)
-        shift = extra_advance // 2
-        convert = Cu2QuPen(TransformPen(pen, (1, 0, 0, 1, shift, 0)), max_err=.6, reverse_direction=True)
-        for op, *coords in commands:
-            getattr(convert, ['moveTo', 'lineTo', 'qCurveTo', 'curveTo', 'closePath'][op])(
-                *zip(coords[::2], coords[1::2]))
-        glyph = pen.glyph()
-        glyph.recalcBounds(glyf)
+        glyph = weighted_glyph(commands, glyf, extra_advance // 2)
         if width < 0 and name in height_aligned:
             # An inset pulls flat feet off the baseline and shrinks the cap height.
             # Put both extremities back on the source drawing's alignment lines.
@@ -363,6 +399,7 @@ def build_family(source, output):
             mark_features = add_diacritics(font)
             add_catalan(font)
             add_publishing_forms(font)
+            strengthen_scripts(font, helper, weight)
             compile_layout(font, mark_features, weight)
             identity(font, style, weight)
             glyphs = (font['glyf'][name] for name in font.getGlyphOrder())

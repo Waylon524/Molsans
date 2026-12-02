@@ -244,8 +244,8 @@ for index, style in enumerate(styles, start=1):
         assert names.getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
         assert names.getDebugName(4) == f'Molsans {style}'
         assert names.getDebugName(6) == f'Molsans-{style}'
-        assert names.getDebugName(5) == 'Version 1.702'
-        assert abs(font['head'].fontRevision - 1.702) < 1 / 65536
+        assert names.getDebugName(5) == 'Version 1.704'
+        assert abs(font['head'].fontRevision - 1.704) < 1 / 65536
         assert font['name'].getDebugName(13) == 'Licensed under the MIT License.'
         assert font['OS/2'].usWeightClass == weight
         assert font['OS/2'].fsSelection & 0x61 == (0x20 if style == 'Bold' else 0x40)
@@ -301,6 +301,19 @@ for index, style in enumerate(styles, start=1):
         if style in original_stems:
             assert stem == original_stems[style]
         glyphs = font.getGlyphSet()
+        if style == 'Regular':
+            # The two must carry more ink inside its existing raised/lowered box.
+            for char, y_min in [('²', 345), ('₂', -167)]:
+                two = glyf[cmap[ord(char)]]
+                assert (two.xMin, two.xMax, two.yMin, two.yMax) == (39, 318, y_min, y_min + 416)
+                assert ink(font, char) > 55_000
+            # Check the charge's vertical stroke away from its crossbar.
+            assert filled(glyphs, cmap[ord('⁺')], 128, 606)
+            assert not filled(glyphs, cmap[ord('⁺')], 124, 606)
+            # The outward sweep adds ink at the foot and turns upwards at the tip.
+            lam = cmap[ord('λ')]
+            assert filled(glyphs, lam, 32, 15) and not filled(glyphs, lam, 32, 55)
+            assert filled(glyphs, lam, 44, 55)
         # Keep the lowercase counters open through the full range of weights.
         for letter, y in [('a', 260), ('e', 365)]:
             middle = (glyf[letter].xMin + glyf[letter].xMax) / 2
@@ -401,4 +414,4 @@ with ZipFile(dist / 'Molsans-Family.zip') as archive:
     assert sorted(archive.namelist()) == sorted(package)
     for member, path in package.items():
         assert archive.read(member) == path.read_bytes(), member
-print('Molsans v1.7.2 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')
+print('Molsans v1.7.4 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')

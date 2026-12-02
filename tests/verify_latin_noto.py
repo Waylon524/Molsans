@@ -1,7 +1,7 @@
 """Verify all nine static Molsans Noto weights against each other and the optional Noto source."""
 from argparse import ArgumentParser
 from io import BytesIO
-from math import atan2, degrees, dist
+from math import atan2, cos, degrees, dist, radians, sin
 from pathlib import Path
 from unicodedata import normalize
 from zipfile import ZipFile
@@ -29,6 +29,22 @@ def ink(font, name, point):
     pen = PointInsidePen(None,point)
     font['glyf'][name].draw(pen,font['glyf'])
     return pen.getResult()
+
+
+def verify_upper_shoulders(font, name, eye_left, eye_right):
+    glyph = font['glyf'][name]
+    pts = glyph.coordinates
+    x = (pts[eye_left][0]+pts[eye_right][0])/2
+    y = glyph.yMax/2
+    # Compare ink along paired rays through the actual bowl, including
+    # diagonals well above the horizontal midpoint of the letter.
+    for degrees_up in (15,25,35,45,55,65,75):
+        angle = radians(degrees_up)
+        dx,dy = cos(angle),sin(angle)
+        widths = [sum(ink(font,name,(x+sign*r*dx,y+r*dy))
+                      for r in range(glyph.xMax-glyph.xMin))
+                  for sign in (-1,1)]
+        assert min(widths) > 0 and abs(widths[0]-widths[1]) <= max(2,.045*max(widths)), (name,degrees_up,widths)
 
 
 def verify_open_bowl(font, name, model):
@@ -131,16 +147,17 @@ def audit_noto(donor, face, weight):
                 assert point == original[i]
     points, ends, flags = contour(face,'g')
     original, native_ends, original_flags = contour(native,'g')
-    assert points[ends[0]+1:] == original[native_ends[0]+1:]
+    # The descender and lower outside of the bowl remain native, as does
+    # the floor of the counter where the upper-wall adjustment fades out.
+    assert points[5:31] == original[7:33]
+    start, native_start = ends[0]+1, native_ends[0]+1
+    assert points[start+6:start+9] == original[native_start+6:native_start+9]
     assert flags[ends[0]+1:] == original_flags[native_ends[0]+1:]
     assert face['hmtx']['a'] == native['hmtx']['uni0251']
     ipa = native['glyf']['uni0251'].coordinates
     shoulder = face['glyf']['a'].coordinates
-    for i,j in ((4,4),(38,41)):
-        assert shoulder[i][1] == otRound(ipa[j][1])-14
-    assert shoulder[5][0]-ipa[5][0] == 18
-    # Wider stems put the inner handle further into the leaning shoulder.
-    assert 18 <= shoulder[37][0]-ipa[40][0] <= 33
+    assert shoulder[6][1] == shoulder[7][1] == shoulder[8][1] == ipa[6][1]
+    assert shoulder[38][1] == shoulder[39][1] == shoulder[40][1] == ipa[39][1]
     assert 18 <= native['glyf']['uni0251'].xMax - face['glyf']['a'].xMax <= 30
     assert face['hmtx']['g'] == native['hmtx']['g']
     native_g = native['glyf']['G'].coordinates
@@ -195,8 +212,8 @@ def verify(donor_path=None):
             for f in (font,web):
                 assert f['OS/2'].usWeightClass == weight
                 assert f['name'].getDebugName(16) == 'Molsans Noto'
-                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.704'
-                assert abs(f['head'].fontRevision-1.704) < 1/65536
+                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.800'
+                assert abs(f['head'].fontRevision-1.800) < 1/65536
                 assert f['name'].getDebugName(17) == style
                 assert f['name'].getDebugName(1) == ('Molsans Noto' if style in ('Regular','Bold') else f'Molsans Noto {style}')
                 assert f['name'].getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
@@ -213,17 +230,28 @@ def verify(donor_path=None):
             assert stem > last_stem
             last_stem = stem
             assert glyf['l'].numberOfContours == glyf['lambda'].numberOfContours == 1
-            for name, crown, join in [('a',6,9), ('g',0,4)]:
+            for name, crown, join in [('a',7,11), ('g',0,4)]:
                 glyph = glyf[name]
                 arc = list(glyph.coordinates[crown:join+2])
                 assert glyph.numberOfContours == 2
                 assert all((flag & 1) == 0 for flag in glyph.flags[crown+1:join])
                 assert arc[0][1] == arc[1][1]
-                if name == 'g':
-                    assert arc[-1][0] == arc[-2][0] == arc[-3][0]
-                else:
-                    assert 5 <= arc[-2][0] - arc[-1][0] <= 14
+                lean = .072 if name == 'a' else 0
+                inside = 35 if name == 'a' else 47
+                for edge,handle in [(join,join-1),(inside,inside+1)]:
+                    x,y = glyph.coordinates[edge]
+                    u,v = glyph.coordinates[handle]
+                    assert abs((u-x)-lean*(v-y)) <= 1
                 assert all(y >= v for (_,y),(_,v) in zip(arc,arc[1:]))
+                verify_upper_shoulders(font,name,43 if name == 'a' else 38,inside)
+            # Sample actual ink on both sides of the counter where the
+            # shoulder lands. The published Black previously differed by 21 units.
+            a = glyf['a']
+            y = a.coordinates[11][1]+.1
+            split = (a.coordinates[43][0]+a.coordinates[35][0])//2
+            left = sum(ink(font,'a',(x+.5,y)) for x in range(a.xMin,split))
+            right = sum(ink(font,'a',(x+.5,y)) for x in range(split,a.xMax+1))
+            assert abs(left-right) <= 2, (style,left,right)
             e = glyf['e']
             for first,last in [(5,6),(32,33)] if weight <= 200 else [(5,6),(27,28)]:
                 x,y = e.coordinates[first]
@@ -301,4 +329,4 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('noto', nargs='?', type=Path)
     verify(parser.parse_args().noto)
-    print('Molsans Noto v1.7.4 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')
+    print('Molsans Noto v1.8 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')

@@ -11,32 +11,89 @@ from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
 from noto_joins import LETTER_JOINS, round_joins
 
 
-def smooth_bowl_join(source, crown, last_tip, inner_arc):
-    """Continue the outside of a single-storey bowl directly into its stem."""
-    result = deepcopy(source)
-    points = source.coordinates
-    top_x, top_y = points[crown]
-    inner_top, *control_indices, inner_side = inner_arc
-    ix, iy = points[inner_top]
-    side_x, side_y = points[inner_side]
-    right = points[last_tip][0]
-    # Follow the counter in reverse. Mapping its horizontal and vertical
-    # tangents to the outside keeps the terminal and the rest of the bowl.
-    sx = (right - top_x) / (side_x - ix)
-    sy = (top_y - side_y) / (iy - side_y)
-    controls = [points[i] for i in control_indices]
-    shoulder = [(otRound(top_x + (x-ix)*sx), otRound(side_y + (y-side_y)*sy))
-                for x, y in controls]
-    shoulder.append((right, side_y))
-    cut = slice(crown+1, last_tip+1)
-    coords = list(points)
-    coords[cut] = shoulder
-    result.coordinates = GlyphCoordinates(coords)
-    result.flags[cut] = bytearray([0]*len(controls) + [1])
-    delta = len(coords) - len(points)
-    result.endPtsOfContours = [end+delta for end in source.endPtsOfContours]
-    result.removeHinting()
-    return result
+def round_bowl_join(glyph, model, outside, counter, lean=0):
+    """Fit both upper shoulders around a common crown axis using the native o."""
+    pts = glyph.coordinates
+    left, crown, right = outside
+    inner_left, inner_crown, inner_right = counter
+    # Register the outer and inner crowns over the bowl itself. In the donor
+    # the crown of an earless Black g was over 70 units left of its counter.
+    axis = sum(pts[i][0] for i in (left,right,inner_left,inner_right))/4
+    for l,top,r in (outside,counter):
+        y = pts[top][1]
+        rise = y-(pts[l][1]+pts[r][1])/2
+        pts[top] = otRound(axis + lean*rise/2), y
+    # The leaning upright widens the outside of a's right shoulder. Carry
+    # the counter toward it in proportion to the actual crown thickness.
+    x,y = pts[inner_crown]
+    pts[inner_crown] = x+otRound(lean*(pts[crown][1]-y)*.85), y
+
+    def shoulder(top_index, side_index, tangent, indices, middle_shift=0):
+        x0,y0 = pts[top_index]
+        x1,y1 = pts[side_index]
+        top, *handles, side = (model.coordinates[i] for i in indices)
+        fitted = []
+        for i,(x,y) in enumerate(handles):
+            u = (x-top[0])/(side[0]-top[0])
+            v = (y-top[1])/(side[1]-top[1])
+            height = y0 + v*(y1-y0)
+            px = x0 + u*(x1-x0) + tangent*(u-v)*(y0-y1)
+            if i == 1:
+                px += middle_shift
+            fitted.append((otRound(px),otRound(height)))
+        return fitted
+
+    def slope(side, adjacent):
+        x,y = pts[side]
+        u,v = pts[adjacent]
+        return (u-x)/(v-y)
+
+    outside_model, inside_model = (14,15,16,17,0), (30,29,28,27,26)
+    # Follow a's lean through the eye as well as at its very top, leaving
+    # the handles at both tangent points free of lateral displacement.
+    eye_shift = .40*lean*(pts[crown][1]-pts[inner_crown][1])
+    # Store each contour in its original direction, including the two arcs
+    # of g whose crown coincides with the first point of their contour.
+    outer_end, inner_end = glyph.endPtsOfContours
+    left_stop = crown if left < crown else outer_end+1
+    right_stop = inner_crown if inner_right < inner_crown else inner_end+1
+    replacements = [
+        (left,left_stop,shoulder(crown,left,slope(left,left-1),outside_model)[::-1]),
+        (crown,right,shoulder(crown,right,lean,outside_model)),
+        (inner_crown,inner_left,shoulder(inner_crown,inner_left,slope(inner_left,inner_left+1),inside_model,eye_shift)),
+        (inner_right,right_stop,shoulder(inner_crown,inner_right,lean,inside_model,eye_shift)[::-1]),
+    ]
+    coords = list(pts)
+    for start,stop,handles in sorted(replacements,reverse=True):
+        coords[start+1:stop] = handles
+        glyph.flags[start+1:stop] = bytes(len(handles))
+        if start <= outer_end:
+            glyph.endPtsOfContours[0] += len(handles)-(stop-start-1)
+    glyph.coordinates = GlyphCoordinates(coords)
+    glyph.endPtsOfContours[1] = len(coords)-1
+    glyph.removeHinting()
+    return glyph
+
+
+def earless_g(source, model):
+    glyph = deepcopy(source)
+    p = glyph.coordinates
+    # Give the shoulder more room to turn into the descender. Leave enough
+    # straight inner stem between the upper and lower halves of the bowl.
+    side_y = p[48][1]-min(16,otRound(.45*(p[48][1]-p[47][1])))
+    p[6] = p[6][0],side_y
+    p[48] = p[48][0],side_y
+    # In the heavier instances the left wall of g is wider than the stem.
+    # Centre the upper counter and ease back into its original floor.
+    offset = ((p[39][0]-p[32][0])-(p[6][0]-p[48][0]))/2
+    floor = p[42][1]
+    for i in range(35,52):
+        x,y = p[i]
+        t = min(1,max(0,(y-floor)/(side_y-floor)))
+        p[i] = x-otRound(offset*t*t*(3-2*t)),y
+    for i in (46,47):
+        p[i] = p[48][0],p[i][1]
+    return round_bowl_join(glyph,model,(32,0,6),(39,35,48))
 
 
 def rising_e(source, lift=0):
@@ -100,23 +157,40 @@ def thin_e(source, lift=0):
     return result
 
 
-def short_foot_a(source):
-    a = smooth_bowl_join(source, 6, 12, (39,38,37,36))
-    stem = a.coordinates[10][0]
-    left = a.coordinates[6][0] - 75
-    for i,(x,y) in enumerate(a.coordinates):
-        # Lean both sides of the shoulder together, fading into the left bowl.
+def short_foot_a(source, model):
+    a = deepcopy(source)
+    p = a.coordinates
+    stem = p[12][0]
+    side_y = p[36][1]
+    p[12] = stem,side_y
+    left = p[6][0] - 75
+    lean = .072
+    for i,(x,y) in enumerate(p):
         blend = min(1, max(0, (x-left)/160))
-        dx = .072 * max(0,y-120) * blend
-        if 12 <= i <= 22 and x > stem:
+        dx = lean * max(0,y-120) * blend
+        if 15 <= i <= 25 and x > stem:
             dx -= .30*(x-stem)
-        a.coordinates[i] = otRound(x+dx), y
-    # Tuck the upper-left shoulder inward on both sides of the stroke.
-    # Moving each handle along its tangent keeps the crown and side smooth.
-    for i,dx,dy in [(4,0,-14),(5,18,0),(37,18,0),(38,0,-14)]:
-        x,y = a.coordinates[i]
-        a.coordinates[i] = x+dx,y+dy
-    return a
+        p[i] = otRound(x+dx), y
+
+    # Shift the counter toward the fuller side. The original offset is
+    # negligible in Thin and more pronounced above mid-height in Black.
+    left_stroke = p[42][0]-p[3][0]
+    right_stroke = p[12][0]-p[36][0]
+    correction = max(0, (left_stroke-right_stroke)/2)
+    floor,roof = p[31][1],p[39][1]
+    for i in range(31,len(p)):
+        x,y = p[i]
+        if y <= side_y:
+            t = max(0,(y-floor)/(side_y-floor))
+            influence = t*t*(3-2*t)
+        else:
+            t = min(1,(y-side_y)/(roof-side_y))
+            influence = 1+t*t*(3-2*t)
+        p[i] = x-otRound(correction*influence), y
+    # Carry the tangent through the short straight segment below the eye.
+    for i in (34,35):
+        p[i] = otRound(p[36][0]+lean*(p[i][1]-side_y)),p[i][1]
+    return round_bowl_join(a,model,(3,6,12),(42,39,36),lean)
 
 
 def continuous_ae(glyph, counter_drop=0):
@@ -405,8 +479,8 @@ def apply_letters(font, accent_source):
     alpha = 'uni0251'
     width_delta = hm[alpha][0]-hm['a'][0]
     shift = otRound(width_delta/2)
-    put('a', short_foot_a(g[alpha]), hm[alpha][0])
-    put('g', smooth_bowl_join(g['g'], 0, 6, (35,51,50,49,48)))
+    put('a', short_foot_a(g[alpha],g['o']), hm[alpha][0])
+    put('g', earless_g(g['g'],g['o']))
     weight = font['OS/2'].usWeightClass
     # Intermediate light faces ease into the approved Regular G and fillets.
     shaping = min(1., (weight-100)/300)

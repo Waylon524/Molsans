@@ -244,8 +244,8 @@ for index, style in enumerate(styles, start=1):
         assert names.getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
         assert names.getDebugName(4) == f'Molsans {style}'
         assert names.getDebugName(6) == f'Molsans-{style}'
-        assert names.getDebugName(5) == 'Version 1.704'
-        assert abs(font['head'].fontRevision - 1.704) < 1 / 65536
+        assert names.getDebugName(5) == 'Version 1.800'
+        assert abs(font['head'].fontRevision - 1.800) < 1 / 65536
         assert font['name'].getDebugName(13) == 'Licensed under the MIT License.'
         assert font['OS/2'].usWeightClass == weight
         assert font['OS/2'].fsSelection & 0x61 == (0x20 if style == 'Bold' else 0x40)
@@ -414,4 +414,4 @@ with ZipFile(dist / 'Molsans-Family.zip') as archive:
     assert sorted(archive.namelist()) == sorted(package)
     for member, path in package.items():
         assert archive.read(member) == path.read_bytes(), member
-print('Molsans v1.7.4 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')
+print('Molsans v1.8 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')

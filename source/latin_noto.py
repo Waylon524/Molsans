@@ -1,4 +1,4 @@
-"""Build Molsans Preview directly from the variable Noto Sans source."""
+"""Build Molsans Noto directly from the variable Noto Sans source."""
 from argparse import ArgumentParser
 from hashlib import sha256
 from pathlib import Path
@@ -19,8 +19,8 @@ from noto_symbols import MISSING, add_relations
 from family import FACES as MOLSANS_WEIGHTS, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
-PREVIEW = ROOT / 'dist/preview'
-FAMILY = 'Molsans Preview'
+NOTO_DIST = ROOT / 'dist/noto'
+FAMILY = 'Molsans Noto'
 NOTO_SHA256 = '7b8cac46a1c86d2533a616b1fcf4e1926b8e39bda69034508b0df96791f56d97'
 FACES = [(style, weight) for style, weight, *_ in MOLSANS_WEIGHTS]
 
@@ -91,7 +91,7 @@ def extend_layout(font):
 
 def identify(font, style, weight, notices):
     names = font['name']
-    ps = f'MolsansPreview-{style}'
+    ps = f'MolsansNoto-{style}'
     full = f'{FAMILY} {style}'
     values = {
         0:names.getDebugName(0) + '. Molsans modifications copyright 2026 Weilun Qian.',
@@ -121,7 +121,7 @@ def identify(font, style, weight, notices):
 def build(noto, output):
     if sha256(noto.read_bytes()).hexdigest() != NOTO_SHA256:
         raise ValueError('Expected the original Noto Sans 2.015 variable TTF (wght, wdth).')
-    licenses = {'OFL-Noto.txt':PREVIEW/'OFL-Noto.txt', 'MIT-Molsans.txt':ROOT/'LICENSE'}
+    licenses = {'OFL-Noto.txt':NOTO_DIST/'OFL-Noto.txt', 'MIT-Molsans.txt':ROOT/'LICENSE'}
     notices = '\n\n'.join(path.read_text(encoding='utf-8') for path in licenses.values())
     # The released cmap is only a repertoire manifest. Every outline, metric
     # and layout table starts in Noto, including the components of new signs.
@@ -154,15 +154,15 @@ def build(noto, output):
             identify(font, style, weight, notices)
             for ext in ('ttf','woff2'):
                 font.flavor = None if ext == 'ttf' else ext
-                font.save(folder/f'MolsansPreview-{style}.{ext}')
+                font.save(folder/f'MolsansNoto-{style}.{ext}')
             font.close()
-        fonts = sorted(folder.glob('MolsansPreview-*'))
-        css = folder/'molsans-preview.css'
+        fonts = sorted(folder.glob('MolsansNoto-*'))
+        css = folder/'molsans-noto.css'
         css.write_text('\n'.join(
             f"@font-face {{\n  font-family: '{FAMILY}';\n  font-style: normal;\n"
-            f"  font-weight: {weight};\n  src: url('MolsansPreview-{style}.woff2') format('woff2');\n}}\n"
+            f"  font-weight: {weight};\n  src: url('MolsansNoto-{style}.woff2') format('woff2');\n}}\n"
             for style, weight in FACES), encoding='utf-8')
-        with ZipFile(folder/'Molsans-Preview.zip','w') as archive:
+        with ZipFile(folder/'Molsans-Noto.zip','w') as archive:
             files = [(f'{p.suffix[1:]}/{p.name}',p) for p in fonts]
             for name,path in files + [('woff2/'+css.name,css)] + list(licenses.items()):
                 archive.writestr(ZipInfo(name),path.read_bytes(),compress_type=ZIP_DEFLATED)
@@ -173,4 +173,4 @@ def build(noto, output):
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('noto', type=Path, help='Noto Sans 2.015 variable TTF')
-    build(parser.parse_args().noto, PREVIEW)
+    build(parser.parse_args().noto, NOTO_DIST)

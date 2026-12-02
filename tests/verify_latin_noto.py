@@ -1,4 +1,4 @@
-"""Verify all nine static preview weights against each other and the optional Noto source."""
+"""Verify all nine static Molsans Noto weights against each other and the optional Noto source."""
 from argparse import ArgumentParser
 from io import BytesIO
 from math import atan2, degrees, dist
@@ -13,10 +13,10 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 DIST = Path(__file__).resolve().parents[1] / 'dist'
-PREVIEW = DIST/'preview'
+NOTO_DIST = DIST/'noto'
 SIGNS = '←→↔⇌≈≠≤≥'
 SCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉'
-MEMBERS = {'OFL-Noto.txt': PREVIEW/'OFL-Noto.txt', 'MIT-Molsans.txt': DIST.parent/'LICENSE'}
+MEMBERS = {'OFL-Noto.txt': NOTO_DIST/'OFL-Noto.txt', 'MIT-Molsans.txt': DIST.parent/'LICENSE'}
 STYLES = 'Thin ExtraLight Light Regular Medium SemiBold Bold ExtraBold Black'.split()
 
 
@@ -176,16 +176,16 @@ def verify(donor_path=None):
         s = subset.Subsetter(options=opts)
         s.populate(unicodes=repertoire, glyphs=['uni0251','I.salt'])
         s.subset(donor)
-    css_path = PREVIEW/'molsans-preview.css'
+    css_path = NOTO_DIST/'molsans-noto.css'
     css = css_path.read_text()
     MEMBERS['woff2/'+css_path.name] = css_path
     assert css.count('@font-face') == len(STYLES)
     last_stem = 0
     for index,style in enumerate(STYLES,1):
         weight = index*100
-        ps = f'MolsansPreview-{style}'
+        ps = f'MolsansNoto-{style}'
         assert f"font-weight: {weight};\n  src: url('{ps}.woff2')" in css
-        with TTFont(PREVIEW/f'{ps}.ttf') as font, TTFont(PREVIEW/f'{ps}.woff2') as web:
+        with TTFont(NOTO_DIST/f'{ps}.ttf') as font, TTFont(NOTO_DIST/f'{ps}.woff2') as web:
             cmap, glyf = font.getBestCmap(), font['glyf']
             assert set(cmap) == repertoire
             assert cmap == web.getBestCmap() and font.getGlyphOrder() == web.getGlyphOrder()
@@ -194,11 +194,11 @@ def verify(donor_path=None):
                 assert contour(font,name) == contour(web,name), (style,name)
             for f in (font,web):
                 assert f['OS/2'].usWeightClass == weight
-                assert f['name'].getDebugName(16) == 'Molsans Preview'
+                assert f['name'].getDebugName(16) == 'Molsans Noto'
                 assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.704'
                 assert abs(f['head'].fontRevision-1.704) < 1/65536
                 assert f['name'].getDebugName(17) == style
-                assert f['name'].getDebugName(1) == ('Molsans Preview' if style in ('Regular','Bold') else f'Molsans Preview {style}')
+                assert f['name'].getDebugName(1) == ('Molsans Noto' if style in ('Regular','Bold') else f'Molsans Noto {style}')
                 assert f['name'].getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
                 assert bool(f['OS/2'].fsSelection & 32) == bool(f['head'].macStyle & 1) == (weight == 700)
                 assert 'The Noto Project Authors' in f['name'].getDebugName(0)
@@ -288,10 +288,10 @@ def verify(donor_path=None):
                 audit_noto(donor,font,weight)
             for ext in ('ttf','woff2'):
                 name = f'{ps}.{ext}'
-                MEMBERS[f'{ext}/{name}'] = PREVIEW/name
+                MEMBERS[f'{ext}/{name}'] = NOTO_DIST/name
     if donor:
         donor.close()
-    with ZipFile(PREVIEW/'Molsans-Preview.zip') as archive:
+    with ZipFile(NOTO_DIST/'Molsans-Noto.zip') as archive:
         assert set(archive.namelist()) == set(MEMBERS)
         for name,path in MEMBERS.items():
             assert archive.read(name) == path.read_bytes(), name
@@ -301,4 +301,4 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('noto', nargs='?', type=Path)
     verify(parser.parse_args().noto)
-    print('Molsans Preview v1.7.4 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')
+    print('Molsans Noto v1.7.4 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')

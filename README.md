@@ -2,27 +2,27 @@
 
 Molsans 为 Molstage 的科学图注与正文设计。两套拉丁字体支持日常多语言排版和 H₂O、Ca²⁺ 等科学记号。
 
-Molsans and Molsans Preview are two independently installable Latin font families for Molstage, each with nine weights. Molsans uses original outlines. Molsans Preview adapts Noto Sans 2.015.
+Molsans and Molsans Noto are two independently installable Latin font families for Molstage, each with nine weights. Molsans uses original outlines. Molsans Noto adapts Noto Sans 2.015.
 
 ## 拉丁字体下载 · Latin editions
 
 两套字体都提供从 Thin（100）到 Black（900）的九个字重，可同时安装。在应用的字体菜单中按下表的家族名称选择。
 
-| | Molsans v1.7.4 | Molsans Preview v1.7.4 |
+| | Molsans v1.7.4 | Molsans Noto v1.7.4 |
 | --- | --- | --- |
 | 设计 | 自绘拉丁字母、数字和科学符号，包含手绘科学上下标与双拱 M | 以 Noto Sans 为底稿，重绘 M、S、G、a、e、g、λ 等字形，科学上下标沿用同字重的 Noto Sans |
-| 安装后名称 | **Molsans** | **Molsans Preview** |
-| 下载 | [九字重 ZIP（TTF、WOFF2）](dist/Molsans-Family.zip?raw=true) | [九字重 ZIP（TTF、WOFF2、CSS）](dist/preview/Molsans-Preview.zip?raw=true) |
-| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重](docs/review-preview-v1.7.4-weights.png) · [字母与数字（PDF）](docs/Molsans-Preview-v1.7.4-Repertoire.pdf) |
-| 字体许可 | [MIT](LICENSE) | [SIL OFL 1.1](dist/preview/OFL-Noto.txt) |
+| 安装后名称 | **Molsans** | **Molsans Noto** |
+| 下载 | [九字重 ZIP（TTF、WOFF2）](dist/Molsans-Family.zip?raw=true) | [九字重 ZIP（TTF、WOFF2、CSS）](dist/noto/Molsans-Noto.zip?raw=true) |
+| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重](docs/review-noto-v1.7.4-weights.png) · [字母与数字（PDF）](docs/Molsans-Noto-v1.7.4-Repertoire.pdf) |
+| 字体许可 | [MIT](LICENSE) | [SIL OFL 1.1](dist/noto/OFL-Noto.txt) |
 
 ![相同字号下的两套 Molsans，左为自绘版，右为 Noto Sans 改绘版](docs/molsans-latin-editions.png)
 
 简体中文版使用独立的字体家族 **Molsans SC**。[下载已发布的 Molsans SC Regular v1.0](https://github.com/Waylon524/Molsans/releases/download/v1.7.2/Molsans-SC-Regular-v1.0.zip) · [Molsans 在线样张](https://molstage.com/molsans)
 
-## Molsans Preview v1.7.4
+## Molsans Noto v1.7.4
 
-S 和 s 的两端向内弯曲，G 的右下弧随字重向外舒展。æ 的横画沿同一条斜线贯通两侧，粗字重的左下字腔留出额外空间。新版保留双拱 M、直杆 I、无小耳 g 和左脚上挑的 λ。网页使用字体包内的 `woff2/molsans-preview.css`，通过 `font-weight` 选择 100–900。
+S 和 s 的两端向内弯曲，G 的右下弧随字重向外舒展。æ 的横画沿同一条斜线贯通两侧，粗字重的左下字腔留出额外空间。新版保留双拱 M、直杆 I、无小耳 g 和左脚上挑的 λ。网页使用字体包内的 `woff2/molsans-noto.css`，通过 `font-weight` 选择 100–900。
 
 ## Molsans v1.7.4 · 自绘版
 
@@ -127,13 +127,13 @@ python -m pip install -r requirements.txt
 python tests/verify.py
 ```
 
-To build and validate Molsans Preview, install the same Python dependencies and supply the original Noto Sans 2.015 variable font.
+To build and validate Molsans Noto, install the same Python dependencies and supply the original Noto Sans 2.015 variable font.
 
 ```sh
-python source/latin_preview.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
-python tests/verify_latin_preview.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
+python source/latin_noto.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
+python tests/verify_latin_noto.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
 ```
 
 ## License
 
-Molsans Preview fonts are distributed under the [SIL Open Font License 1.1](dist/preview/OFL-Noto.txt). The original Molsans fonts and project code use the [MIT License](LICENSE). Both ZIP archives include their respective notices.
+Molsans Noto fonts are distributed under the [SIL Open Font License 1.1](dist/noto/OFL-Noto.txt). The original Molsans fonts and project code use the [MIT License](LICENSE). Both ZIP archives include their respective notices.

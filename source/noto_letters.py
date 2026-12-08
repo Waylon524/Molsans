@@ -157,6 +157,30 @@ def thin_e(source, lift=0):
     return result
 
 
+def lift_e_terminal(glyph):
+    # Both the light and regular bar constructions leave the cap eleven
+    # points before the end of the outside contour.
+    cap = glyph.endPtsOfContours[0] - 11
+    for index, dx, dy in ((cap-1, 4, 7), (cap, 15, 26), (cap+1, 15, 26), (cap+2, 4, 7)):
+        x, y = glyph.coordinates[index]
+        glyph.coordinates[index] = x + dx, y + dy
+    return glyph
+
+
+def thicken_e_bar(glyph):
+    p = glyph.coordinates
+    outer_end = glyph.endPtsOfContours[0]
+    light = not glyph.flags[4] & 1
+    right = outer_end + (9 if light else 5)
+    # Keep the counter open by adding weight to the lower edge of the bar.
+    bar = (p[right][1] - .2 * p[right][0]) - (p[5][1] - .2 * p[5][0])
+    growth = min(8, max(3, otRound(.065 * bar)))
+    for index, amount in ((5, growth), (6, growth), (7, otRound(growth / 3))):
+        x, y = p[index]
+        p[index] = x, y - amount
+    return glyph
+
+
 def short_foot_a(source, model):
     a = deepcopy(source)
     p = a.coordinates
@@ -485,7 +509,7 @@ def apply_letters(font, accent_source):
     # Intermediate light faces ease into the approved Regular G and fillets.
     shaping = min(1., (weight-100)/300)
     tilt_bar = thin_e if weight <= 200 else rising_e
-    put('e', tilt_bar(g['e']))
+    put('e', thicken_e_bar(lift_e_terminal(tilt_bar(g['e']))))
     # The longer ae bridge already crosses the next curve segment at 200.
     tilt_ae = thin_e if weight == 100 else rising_e
     heavy = max(0., (weight-400)/500)

@@ -13,7 +13,7 @@ Molsans and Molsans Noto are two independently installable Latin font families f
 | 设计 | 自绘拉丁字母、数字和科学符号，包含手绘科学上下标与双拱 M | 以 Noto Sans 为底稿，重绘 M、S、G、a、e、g、λ 等字形，科学上下标沿用同字重的 Noto Sans |
 | 安装后名称 | **Molsans** | **Molsans Noto** |
 | 下载 | [九字重 ZIP（TTF、WOFF2）](dist/Molsans-Family.zip?raw=true) | [九字重 ZIP（TTF、WOFF2、CSS）](dist/noto/Molsans-Noto.zip?raw=true) |
-| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重（v1.8）](docs/review-noto-v1.8-weights.png) · [字母与数字（v1.8 PDF）](docs/Molsans-Noto-v1.8-Repertoire.pdf) |
+| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重与字符表（v1.9 PDF）](docs/Molsans-Noto-v1.9-Repertoire.pdf) |
 | 字体许可 | [MIT](LICENSE) | [SIL OFL 1.1](dist/noto/OFL-Noto.txt) |
 
 v1.9 为 Molsans Noto 的 `ls` 增加了 0.018 em 字距，并将小写 e 的横画略微加粗、右下收笔向右上提。自绘版同步更新版本号。

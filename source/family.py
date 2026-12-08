@@ -21,7 +21,7 @@ from catalan import CATALAN_FEATURE, add_catalan
 from diacritics import ACCENT_BASES, DOTLESS_FEATURE, add_diacritics
 from latin_punctuation import FRENCH_SUPERIORS, add_publishing_forms
 
-VERSION = '1.800'
+VERSION = '1.900'
 
 # Extra bearing only where a preceding contour approaches the left end
 # of the t/f crossbar. The values already allow for both thicker edges.

@@ -8,13 +8,15 @@ Molsans and Molsans Noto are two independently installable Latin font families f
 
 两套字体都提供从 Thin（100）到 Black（900）的九个字重，可同时安装。在应用的字体菜单中按下表的家族名称选择。
 
-| | Molsans v1.8 | Molsans Noto v1.8 |
+| | Molsans v1.9 | Molsans Noto v1.9 |
 | --- | --- | --- |
 | 设计 | 自绘拉丁字母、数字和科学符号，包含手绘科学上下标与双拱 M | 以 Noto Sans 为底稿，重绘 M、S、G、a、e、g、λ 等字形，科学上下标沿用同字重的 Noto Sans |
 | 安装后名称 | **Molsans** | **Molsans Noto** |
 | 下载 | [九字重 ZIP（TTF、WOFF2）](dist/Molsans-Family.zip?raw=true) | [九字重 ZIP（TTF、WOFF2、CSS）](dist/noto/Molsans-Noto.zip?raw=true) |
-| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重](docs/review-noto-v1.8-weights.png) · [字母与数字（PDF）](docs/Molsans-Noto-v1.8-Repertoire.pdf) |
+| 样张 | [多语言排版](docs/specimen-v1.7.png) · [科学角标](docs/review-v1.7.3-scientific.png) | [九档字重（v1.8）](docs/review-noto-v1.8-weights.png) · [字母与数字（v1.8 PDF）](docs/Molsans-Noto-v1.8-Repertoire.pdf) |
 | 字体许可 | [MIT](LICENSE) | [SIL OFL 1.1](dist/noto/OFL-Noto.txt) |
+
+v1.9 为 Molsans Noto 的 `ls` 增加了 0.018 em 字距，并将小写 e 的横画略微加粗、右下收笔向右上提。自绘版同步更新版本号。
 
 v1.8 调整了 Molsans Noto 的单层 a 和无耳 g，重新平衡字顶两侧的笔厚。带重音的 à、á、ä、ā 等沿用新的 a。[与 v1.7.4 对照](docs/review-noto-v1.8-ag.png)
 
@@ -22,11 +24,11 @@ v1.8 调整了 Molsans Noto 的单层 a 和无耳 g，重新平衡字顶两侧�
 
 简体中文版使用独立的字体家族 **Molsans SC**。[下载已发布的 Molsans SC Regular v1.0](https://github.com/Waylon524/Molsans/releases/download/v1.7.2/Molsans-SC-Regular-v1.0.zip) · [Molsans 在线样张](https://molstage.com/molsans)
 
-## Molsans Noto v1.8
+## Molsans Noto v1.9
 
 S 和 s 的两端向内弯曲，G 的右下弧随字重向外舒展。æ 的横画沿同一条斜线贯通两侧，粗字重的左下字腔留出额外空间。新版保留双拱 M、直杆 I、无小耳 g 和左脚上挑的 λ。网页使用字体包内的 `woff2/molsans-noto.css`，通过 `font-weight` 选择 100–900。
 
-## Molsans v1.8 · 自绘版
+## Molsans v1.9 · 自绘版
 
 自绘版加厚科学上下标，并将 λ 左脚的末端收成上挑的弧线。[λ 修改对照](docs/review-v1.7.4-lambda.png)
 

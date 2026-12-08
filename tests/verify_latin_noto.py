@@ -212,8 +212,8 @@ def verify(donor_path=None):
             for f in (font,web):
                 assert f['OS/2'].usWeightClass == weight
                 assert f['name'].getDebugName(16) == 'Molsans Noto'
-                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.800'
-                assert abs(f['head'].fontRevision-1.800) < 1/65536
+                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.900'
+                assert abs(f['head'].fontRevision-1.900) < 1/65536
                 assert f['name'].getDebugName(17) == style
                 assert f['name'].getDebugName(1) == ('Molsans Noto' if style in ('Regular','Bold') else f'Molsans Noto {style}')
                 assert f['name'].getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
@@ -329,4 +329,4 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('noto', nargs='?', type=Path)
     verify(parser.parse_args().noto)
-    print('Molsans Noto v1.8 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')
+    print('Molsans Noto v1.9 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')

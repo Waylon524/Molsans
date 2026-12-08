@@ -8,7 +8,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from fontTools import subset
 from fontTools.misc.roundTools import otRound
 from fontTools.otlLib.builder import (buildCoverage, buildLigatureSubstSubtable, buildLookup,
-                                     buildSingleSubstSubtable)
+                                     buildPairPosGlyphsSubtable, buildSingleSubstSubtable,
+                                     buildValue)
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables as ot
 from fontTools.varLib.featureVars import buildFeatureRecord, sortFeatureList
@@ -89,6 +90,21 @@ def extend_layout(font):
         font['GDEF'].table.GlyphClassDef.classDefs[name] = 1
 
 
+def add_ls_spacing(font):
+    # GPOS pair advances are stored in whole font units.
+    advance = otRound(.018 * font['head'].unitsPerEm)
+    value = buildValue({'XAdvance': advance})
+    pair = buildPairPosGlyphsSubtable({('l', 's'): (value, None)}, font.getReverseGlyphMap())
+    table = font['GPOS'].table
+    lookups = table.LookupList.Lookup
+    index = len(lookups)
+    lookups.append(buildLookup([pair]))
+    table.LookupList.LookupCount = len(lookups)
+    for record in table.FeatureList.FeatureRecord:
+        if record.FeatureTag == 'kern':
+            record.Feature.LookupListIndex.append(index)
+
+
 def identify(font, style, weight, notices):
     names = font['name']
     ps = f'MolsansNoto-{style}'
@@ -151,6 +167,7 @@ def build(noto, output):
             apply_letters(font, accents)
             add_relations(font)
             extend_layout(font)
+            add_ls_spacing(font)
             identify(font, style, weight, notices)
             for ext in ('ttf','woff2'):
                 font.flavor = None if ext == 'ttf' else ext

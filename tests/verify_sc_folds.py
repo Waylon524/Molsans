@@ -1,8 +1,9 @@
-"""Check the two reported folds on the exported SC font's integer point grid."""
+"""Check outer folds, crossbars and counters on the exported SC point grid."""
 from math import atan2, degrees
 from pathlib import Path
 
 from fontTools.pens.basePen import BasePen
+from fontTools.pens.pointInsidePen import PointInsidePen
 from fontTools.ttLib import TTFont
 
 
@@ -64,3 +65,28 @@ with TTFont(font_path) as font:
         pen = Contours()
         outlines[cmap[ord(char)]].draw(pen)
         assert sum(any(s[0] == contact for s in ring) for ring in pen.contours) == 2, char
+
+
+def contains(font, char, point):
+    pen = PointInsidePen(font.getGlyphSet(), point)
+    font.getGlyphSet()[font.getBestCmap()[ord(char)]].draw(pen)
+    return pen.getResult()
+
+
+with TTFont(font_path.with_name("MolsansSC-Bold.ttf")) as font:
+    # The lower crossbar must pass all the way through the hook.
+    assert all(contains(font, "摹", (x, 50)) for x in range(150, 851, 10))
+    assert not contains(font, "摹", (660, 103))
+with TTFont(font_path.with_name("MolsansSC-Thin.ttf")) as font:
+    for char, x, inside, top in (("霞", 713, 104, 157), ("裰", 818, 216, 308)):
+        assert contains(font, char, (x, top)), char
+        assert not contains(font, char, (x, inside)), char
+
+for style in ("ExtraBold", "Black"):
+    with TTFont(font_path.with_name(f"MolsansSC-{style}.ttf")) as font:
+        # Ignore the dot immediately above the bend, which can touch the curve.
+        for char, left in (("孚", 760), ("浮", 825), ("俘", 830), ("蜉", 850)):
+            glyph = font["glyf"][font.getBestCmap()[ord(char)]]
+            handles = [x for (x, y), flag in zip(glyph.coordinates, glyph.flags)
+                       if x >= left and 380 <= y <= 455 and not flag & 1]
+            assert len(handles) >= 2, (style, char)

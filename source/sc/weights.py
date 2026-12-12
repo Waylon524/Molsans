@@ -11,6 +11,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.qu2cuPen import Qu2CuPen
 from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.roundingPen import RoundingPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -42,18 +43,8 @@ def bar_width(variable, glyph_name, weight):
     return pen.bounds[3] - pen.bounds[1]
 
 
-def weighted_glyph(source, terminals, relative_stem, punctuation):
-    # Restore the Regular stroke scale while classifying joins, then fit back
-    # to the 1000-unit em. This also scales each corner radius with the stems.
-    path = pathops.Path()
-    draw_weighted_strokes(source, terminals, path.getPen())
-    merged = pathops.simplify(path, clockwise=False)
-    pen = TTGlyphPen(None)
-    quad = Cu2QuPen(pen, max_err=.5, reverse_direction=True)
-    fit = Transform(.97, 0, 0, .97, source.width * .015, -8.6)
-    if punctuation:
-        merged.draw(TransformPen(quad, fit))
-        return pen.glyph()
+def round_folds(merged, relative_stem):
+    # Classify joins at Regular stroke scale so the radius follows the stems.
     normalized = RecordingPen()
     # Skia may reduce individual cubic hook segments to exact quadratics.
     # The corner matcher consumes a uniform cubic contour.
@@ -61,6 +52,46 @@ def weighted_glyph(source, terminals, relative_stem, punctuation):
                          max_err=.001, all_cubic=True))
     folded = RecordingPen()
     smooth_folds(normalized, folded)
+    return folded
+
+
+# Indices of the horizontal and the returning stroke in Adobe's pinned CFF2.
+# At heavy weights the upper dots touch the fold. Shape the two strokes as
+# a unit before union with those dots, keeping every stroke at full weight.
+FU_FOLDS = {
+    "孚": (1, 3), "浮": (0, 3), "俘": (0, 3), "蜉": (0, 3),
+    "莩": (2, 4), "孵": (10, 12), "桴": (0, 3), "郛": (0, 3),
+    "殍": (5, 8), "稃": (0, 3), "脬": (0, 2), "乳": (1, 4),
+}
+
+
+def join_fold(path, indices, relative_stem):
+    strokes, rest = pathops.Path(), pathops.Path()
+    for index, contour in enumerate(path.contours):
+        (strokes if index in indices else rest).addPath(contour)
+    folded = round_folds(pathops.simplify(strokes, clockwise=False), relative_stem)
+    folded.replay(TransformPen(rest.getPen(), Transform().scale(relative_stem)))
+    return rest
+
+
+def weighted_glyph(source, terminals, relative_stem, char, style):
+    path = pathops.Path()
+    strokes = path.getPen()
+    # Near-coincident CFF2 coordinates can drop the crossbar in 摹 or reverse
+    # the inner contour of 又 in 霞 and 裰. Snap only these unions to 1/64 UPM.
+    if (style == "Bold" and char == "摹") or (style == "Thin" and char in "霞裰"):
+        strokes = RoundingPen(strokes, roundFunc=lambda v: round(v * 64) / 64)
+    draw_weighted_strokes(source, terminals, strokes)
+    if style in ("ExtraBold", "Black") and char in FU_FOLDS:
+        path = join_fold(path, FU_FOLDS[char], relative_stem)
+    merged = pathops.simplify(path, clockwise=False)
+    pen = TTGlyphPen(None)
+    quad = Cu2QuPen(pen, max_err=.5, reverse_direction=True)
+    fit = Transform(.97, 0, 0, .97, source.width * .015, -8.6)
+    if char in PUNCTUATION:
+        merged.draw(TransformPen(quad, fit))
+        return pen.glyph()
+    folded = round_folds(merged, relative_stem)
     round_joins(folded, TransformPen(quad, fit.scale(relative_stem)))
     return pen.glyph()
 
@@ -76,7 +107,7 @@ def build_face(style, variable, hooks, chars, output):
         for char in chars:
             donor = source[cmap[ord(char)]]
             try:
-                glyphs[char] = weighted_glyph(donor, hooks.get(char), scale, char in PUNCTUATION)
+                glyphs[char] = weighted_glyph(donor, hooks.get(char), scale, char, style)
             except (ValueError, pathops.PathOpsError) as error:
                 raise ValueError(f"Cannot construct {style} {char} (U+{ord(char):04X})") from error
             advances[char] = donor.width

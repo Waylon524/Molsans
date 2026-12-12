@@ -1,430 +1,359 @@
+"""Verify all nine static Molsans weights against each other and the optional Noto source."""
+from argparse import ArgumentParser
+from io import BytesIO
+from math import atan2, cos, degrees, dist, radians, sin
 from pathlib import Path
-from itertools import groupby
-import string
-import unicodedata
+from unicodedata import normalize
 from zipfile import ZipFile
 
-from fontTools.pens.areaPen import AreaPen
+from fontTools import subset
+from fontTools.misc.roundTools import otRound
 from fontTools.pens.pointInsidePen import PointInsidePen
 from fontTools.ttLib import TTFont
-from fontTools.ttLib.tables.O_S_2f_2 import intersectUnicodeRanges
+from fontTools.varLib.instancer import instantiateVariableFont
 
-dist = Path(__file__).resolve().parents[1] / 'dist'
-sample = 'Molsans Molstage Molish'
-superscripts = '⁰¹²³⁴⁵⁶⁷⁸⁹'
-subscripts = '₀₁₂₃₄₅₆₇₈₉'
-styles = ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black']
-original_stems = {'Regular': 86, 'Medium': 94, 'Bold': 110}
-spaces = ' \u00a0\u2009\u202f'
-combining_marks = '\u0300\u0301\u0302\u0303\u0304\u0308\u030a\u0327'
-# Main non-ASCII letters used by each supported Western European language.
-language_letters = {
-    'es': 'áéíñóúü',
-    'fr': 'àâæçéèêëîïôœùûüÿ',
-    'pt': 'áàâãçéêíóòôõú',
-    'it': 'àéèìòù',
-    'ca': 'àçèéíïòóúü',
-    'de': 'äöüß',
-}
-western_letters = set('ĀāÅåöẞ')
-for letters in language_letters.values():
-    western_letters.update(letters + letters.upper())
+DIST = Path(__file__).resolve().parents[1] / 'dist'
+SIGNS = '←→↔⇌≈≠≤≥'
+SCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉'
+MEMBERS = {'OFL.txt': DIST/'OFL.txt', 'MIT-Molsans.txt': DIST.parent/'LICENSE'}
+STYLES = 'Thin ExtraLight Light Regular Medium SemiBold Bold ExtraBold Black'.split()
 
-def pair_values(font):
-    return {
-        (first, v.SecondGlyph): v.Value1.XAdvance
-        for lookup in font['GPOS'].table.LookupList.Lookup if lookup.LookupType == 2
-        for sub in lookup.SubTable
-        for first, ps in zip(sub.Coverage.glyphs, sub.PairSet)
-        for v in ps.PairValueRecord
-    }
 
-def ink(font, char):
-    gs = font.getGlyphSet()
-    pen = AreaPen(gs)
-    gs[font.getBestCmap()[ord(char)]].draw(pen)
-    return abs(pen.value)
+def contour(font, name):
+    glyf = font['glyf']
+    return glyf[name].getCoordinates(glyf)
 
-def filled(glyphs, name, x, y):
-    pen = PointInsidePen(glyphs, (x, y))
-    glyphs[name].draw(pen)
+
+def ink(font, name, point):
+    pen = PointInsidePen(None,point)
+    font['glyf'][name].draw(pen,font['glyf'])
     return pen.getResult()
 
-class ContourAreas(AreaPen):
-    """Signed area of each contour in a normalized TrueType outline."""
-    def __init__(self, glyphs):
-        super().__init__(glyphs)
-        self.areas = []
 
-    def _closePath(self):
-        super()._closePath()
-        self.areas.append(self.value)
-        self.value = 0
-
-def topology(glyphs, name):
-    pen = ContourAreas(glyphs)
-    glyphs[name].draw(pen)
-    # Rounding coincident points can leave sub-unit contours on diagonal joins.
-    return sum(a < -2 for a in pen.areas), sum(a > 2 for a in pen.areas)
-
-def substitutions(font, feature):
-    layout = font['GSUB'].table
-    return {original: alternate for i in feature.LookupListIndex
-            for sub in layout.LookupList.Lookup[i].SubTable
-            for original, alternate in sub.mapping.items()}
-
-def check_contextual_m(font, feature, cmap):
-    # The calt rule should recognize the same lowercase letter before and
-    # after composition, including letters with independent drawings.
-    layout = font['GSUB'].table
-    following = set()
-    for i in feature.LookupListIndex:
-        lookup = layout.LookupList.Lookup[i]
-        for sub in lookup.SubTable:
-            if (lookup.LookupType != 6 or sub.Format != 3 or sub.BacktrackCoverage or
-                    len(sub.InputCoverage) != 1 or 'M' not in sub.InputCoverage[0].glyphs or
-                    len(sub.LookAheadCoverage) != 1):
-                continue
-            for record in sub.SubstLookupRecord:
-                action = layout.LookupList.Lookup[record.LookupListIndex]
-                if any(getattr(s, 'mapping', {}).get('M') == 'M.low' for s in action.SubTable):
-                    following.update(sub.LookAheadCoverage[0].glyphs)
-    for char in string.ascii_lowercase + ''.join(c for c in western_letters if c.islower()) + 'ŀ':
-        assert cmap[ord(char)] in following, char
-    assert not {cmap[ord(c)] for c in string.ascii_uppercase} & following
-
-def attachment(font, base, mark):
-    layout = font['GPOS'].table
-    feature = next(r.Feature for r in layout.FeatureList.FeatureRecord if r.FeatureTag == 'mark')
-    for i in feature.LookupListIndex:
-        lookup = layout.LookupList.Lookup[i]
-        if lookup.LookupType != 4:
-            continue
-        for sub in lookup.SubTable:
-            if base in sub.BaseCoverage.glyphs and mark in sub.MarkCoverage.glyphs:
-                mark_record = sub.MarkArray.MarkRecord[sub.MarkCoverage.glyphs.index(mark)]
-                base_record = sub.BaseArray.BaseRecord[sub.BaseCoverage.glyphs.index(base)]
-                anchor = base_record.BaseAnchor[mark_record.Class]
-                if anchor is not None:
-                    return (anchor.XCoordinate - mark_record.MarkAnchor.XCoordinate,
-                            anchor.YCoordinate - mark_record.MarkAnchor.YCoordinate)
-    raise AssertionError(f'Missing mark attachment for {base} and {mark}')
-
-def check_accented_letters(font, cmap):
-    glyf, metrics = font['glyf'], font['hmtx']
-    for char in western_letters:
-        decomposed = unicodedata.normalize('NFD', char)
-        if len(decomposed) != 2:
-            continue
-        letter, mark = decomposed
-        base_name = 'i.dotless' if letter == 'i' else cmap[ord(letter)]
-        mark_name, composed = cmap[ord(mark)], cmap[ord(char)]
-        # A normalized string and a precomposed character use exactly the
-        # same contours, advance, and mark placement, including dotless i.
-        dx, dy = attachment(font, base_name, mark_name)
-        body, accent = glyf[base_name], glyf[mark_name]
-        components = [c.getComponentInfo() for c in glyf[composed].components]
-        assert components == [(base_name, (1, 0, 0, 1, 0, 0)),
-                              (mark_name, (1, 0, 0, 1, dx, dy))], (char, components)
-        assert metrics[composed][0] == metrics[cmap[ord(letter)]][0]
-        if mark == '\u0327':
-            assert dy + accent.yMin < body.yMin <= dy + accent.yMax, char
+def verify_spacing(font):
+    table = font['GPOS'].table
+    index = len(table.LookupList.Lookup)-1
+    assert all(index in r.Feature.LookupListIndex for r in table.FeatureList.FeatureRecord
+               if r.FeatureTag == 'kern')
+    sub, = table.LookupList.Lookup[index].SubTable
+    pairs = {(a, r.SecondGlyph): r.Value1.XAdvance
+             for a, ps in zip(sub.Coverage.glyphs, sub.PairSet)
+             for r in ps.PairValueRecord}
+    assert pairs['l','s'] == 18
+    g = font['glyf']
+    for a,b in ['fT','fV','fY','KA','RA','AA','vv','vy','yv','yy','VV','YY']:
+        advance = font['hmtx'][a][0] + pairs.get((a,b),0)
+        if a == 'K':
+            end = max(x for x,y in g[a].coordinates if y == 0)
         else:
-            assert body.yMax <= dy + accent.yMin < dy + accent.yMax, char
+            end = g[a].xMax
+        start = min(x for x,y in g[b].coordinates if y == g[b].yMax) if b == 'y' else g[b].xMin
+        assert advance + start - end >= 24, (a,b,advance,end,start)
+    assert pairs['K','A'] == pairs['K','Aacute']
+    assert pairs['f_f','V'] == pairs['f','V']
+    if font['OS/2'].usWeightClass >= 700:
+        foot = g['l'].coordinates
+        assert foot[8][1] - foot[5][1] <= 18
+        assert foot[2][1] - foot[5][1] >= 72
 
-def check_upper_marks(font, cmap):
-    glyf = font['glyf']
-    stem = glyf['I'].xMax - glyf['I'].xMin
-    macron, dots = (glyf[cmap[cp]] for cp in (0x0304, 0x0308))
-    # At 1000 UPM, 62.5 units make one pixel at 16 px. Retain enough ink
-    # for the lighter faces while keeping white space between the two dots.
-    assert macron.yMax - macron.yMin >= max(48, .60 * stem)
-    assert dots.yMax - dots.yMin >= max(70, .75 * stem)
-    first_end, last_end = dots.endPtsOfContours
-    left = dots.coordinates[:first_end + 1]
-    right = dots.coordinates[first_end + 1:last_end + 1]
-    assert min(x for x, _ in right) - max(x for x, _ in left) >= 60
-    assert ink(font, '\u0301') == ink(font, '\u0300') >= 6200
-    # Leave visible space above a flat cap, where the horizontal stroke and
-    # the acute can otherwise blend into the same row of pixels.
-    acute = cmap[0x0301]
-    _, dy = attachment(font, 'E', acute)
-    assert dy + glyf[acute].yMin - glyf['E'].yMax >= 42
-    # The macron sits a little higher on lowercase a. The other accents
-    # retain their shared top anchor, including the macron on capitals.
-    for base in ('a', 'A', 'x'):
-        ax, ay = attachment(font, base, cmap[0x0301])
-        mx, my = attachment(font, base, cmap[0x0304])
-        assert mx == ax and my - ay == (24 if base == 'a' else 0)
-    # f reaches above cap height. Even a ring attached to f must fit.
-    ring = cmap[0x030a]
-    _, dy = attachment(font, 'f', ring)
-    assert dy + glyf[ring].yMax <= font['OS/2'].usWinAscent
 
-def catalan_dot_spacing(font, cmap):
-    glyf, metrics = font['glyf'], font['hmtx']
-    # The contextual ligature for each case consumes the first letter and
-    # middle dot, with the following letter as lookahead. In scientific
-    # units the ordinary middle dot is still selected.
-    layout = font['GSUB'].table
-    ccmp = next(r.Feature for r in layout.FeatureList.FeatureRecord if r.FeatureTag == 'ccmp')
-    contexts = {first: rule_set.ChainSubRule for i in ccmp.LookupListIndex
-                for sub in layout.LookupList.Lookup[i].SubTable if hasattr(sub, 'ChainSubRuleSet')
-                for first, rule_set in zip(sub.Coverage.glyphs, sub.ChainSubRuleSet)}
-    period = cmap[ord('·')]
-    for base, dotted in [('l', 'ŀ'), ('L', 'Ŀ')]:
-        name = cmap[ord(dotted)]
-        body_name = cmap[ord(base)]
-        context = next(rule for rule in contexts[body_name]
-                       if not rule.Backtrack and rule.Input == [period] and rule.LookAhead == [body_name])
-        action, = context.SubstLookupRecord
-        assert action.SequenceIndex == 0
-        ligatures = layout.LookupList.Lookup[action.LookupListIndex]
-        assert any(lig.LigGlyph == name and tuple(lig.Component) == (period,)
-                   for sub in ligatures.SubTable for lig in sub.ligatures[body_name])
-        components = [c.getComponentInfo() for c in glyf[name].components]
-        assert len(components) == 2
-        assert components[0] == (body_name, (1, 0, 0, 1, 0, 0))
-        dot_name, transform = components[1]
-        scale, xy, yx, other_scale, dx, dy = transform
-        assert 0 < scale == other_scale <= 1 and xy == yx == 0
-        dot, body = glyf[dot_name], glyf[body_name]
-        cx = dx + scale * (dot.xMin + dot.xMax) / 2
-        cy = dy + scale * (dot.yMin + dot.yMax) / 2
-        # At the dot's midline the single vertical stem has equal clearance
-        # to the dot on the left and its adjacent counterpart on the right.
-        outline = font.getGlyphSet()
-        stem = [x for x in range(body.xMin, body.xMax + 1)
-                if filled(outline, body_name, x + .5, cy)]
-        assert stem and body.yMax * .35 < cy < body.yMax * .65, dotted
-        next_origin = metrics[name][0] + pair_values(font).get((name, body_name), 0)
-        target = (min(stem) + max(stem) + 1 + next_origin) / 2
-        assert abs(target - cx) <= 2, (dotted, cx, target)
+def verify_upper_shoulders(font, name, eye_left, eye_right):
+    glyph = font['glyf'][name]
+    pts = glyph.coordinates
+    x = (pts[eye_left][0]+pts[eye_right][0])/2
+    y = glyph.yMax/2
+    # Compare ink along paired rays through the actual bowl, including
+    # diagonals well above the horizontal midpoint of the letter.
+    for degrees_up in (15,25,35,45,55,65,75):
+        angle = radians(degrees_up)
+        dx,dy = cos(angle),sin(angle)
+        widths = [sum(ink(font,name,(x+sign*r*dx,y+r*dy))
+                      for r in range(glyph.xMax-glyph.xMin))
+                  for sign in (-1,1)]
+        assert min(widths) > 0 and abs(widths[0]-widths[1]) <= max(2,.045*max(widths)), (name,degrees_up,widths)
 
-faces = {}
-for index, style in enumerate(styles, start=1):
-    weight = index * 100
-    ttf, woff = (TTFont(dist / f'Molsans-{style}.{ext}') for ext in ('ttf', 'woff2'))
-    faces[style] = ttf
-    assert woff.flavor == 'woff2'
-    cmap = ttf.getBestCmap()
-    assert cmap == woff.getBestCmap() == faces['Thin'].getBestCmap()
-    assert len(cmap) == 246
-    assert all(ord(c) in cmap for c in western_letters)
-    assert all(ord(c) in cmap for c in '¡¿„‚‹›‐‑§†‡€ªº‰Ŀŀᵈᵉʳˢ')
-    assert all(ord(c) in cmap for c in string.ascii_letters + string.digits + string.punctuation)
-    assert all(ord(c) in cmap for c in '‘’“”«»–—…•·−±×÷°′″')
-    assert all(ord(c) in cmap for c in 'µμαβΔ⁺⁻→⇌≤≥' + superscripts + subscripts)
-    assert all(ord(c) in cmap for c in 'γδκλσ≈≠←↔ÅåöÅ' + combining_marks + spaces)
-    assert cmap[ord('µ')] == cmap[ord('μ')]
-    assert cmap[ord('Å')] == cmap[ord('Å')]
-    assert len({ttf['hmtx'][cmap[ord(c)]][0] for c in string.digits}) == 1
-    for font in (ttf, woff):
-        pairs = pair_values(font)
-        for pair, value in {'DI':18, 'OR':24, 'ge':24, 'fo':-70, 'il':18, 're':-34,
-                            'ut':24, 'dt':20, 'rt':27, 'tt':24, 'lo':-28, 'le':-22,
-                            'la':-20, 'Va':-36, 'Vo':-36, 'We':-26, 'Fa':-24, 'Fe':-24,
-                            'T,':-48, 'V,':-46, 'W,':-34, 'Tu':-30, 'Tw':-35,
-                            '5′':-55, '5″':-55}.items():
-            key = tuple(cmap[ord(c)] for c in pair)
-            assert pairs.get(key) == value, (style, pair, pairs.get(key))
-        assert pairs['M.low', 'o'] == -12
-        assert pairs['M.science', 'o'] == pairs['M', 'o']
-        assert pairs['M.science', 't'] == pairs['M.low', 't']
-        assert pairs['m', 'M.science'] == pairs['m', 'M']
-        for plain, accented in [('Va', 'Vå'), ('Wo', 'Wö'), ('AV', 'ÅV'),
-                                 ('Va', 'Vá'), ('Va', 'Và'), ('Va', 'Vâ'), ('Va', 'Vã'),
-                                 ('Va', 'Vä'), ('To', 'Tó'), ('Ve', 'Vê'), ('AV', 'ÀV')]:
-            assert pairs[tuple(cmap[ord(c)] for c in plain)] == pairs[tuple(cmap[ord(c)] for c in accented)]
-        names = font['name']
-        assert names.getDebugName(16) == 'Molsans'
-        assert names.getDebugName(17) == style
-        linked_family = 'Molsans' if style in ('Regular', 'Bold') else f'Molsans {style}'
-        assert names.getDebugName(1) == linked_family
-        assert names.getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
-        assert names.getDebugName(4) == f'Molsans {style}'
-        assert names.getDebugName(6) == f'Molsans-{style}'
-        assert names.getDebugName(5) == 'Version 1.901'
-        assert abs(font['head'].fontRevision - 1.901) < 1 / 65536
-        assert font['name'].getDebugName(13) == 'Licensed under the MIT License.'
-        assert font['OS/2'].usWeightClass == weight
-        assert font['OS/2'].fsSelection & 0x61 == (0x20 if style == 'Bold' else 0x40)
-        assert font['head'].macStyle & 3 == (1 if style == 'Bold' else 0)
-        assert font['OS/2'].fsType == 0
-        assert font['hmtx']['M'] == font['hmtx']['M.low']
-        assert font['glyf']['M'].yMax - font['glyf']['M.low'].yMax == 24
-        layout = font['GSUB'].table
-        features = {r.FeatureTag: r.Feature for r in layout.FeatureList.FeatureRecord}
-        check_contextual_m(font, features['calt'], cmap)
-        alternate = features['ss01']
-        assert font['name'].getDebugName(alternate.FeatureParams.UINameID) == 'Scientific M'
-        assert substitutions(font, alternate) == {'M': 'M.science', 'M.low': 'M.science'}
-        for tag, src, dst in [('sups', '0123456789+-−ders', superscripts + '⁺⁻⁻ᵈᵉʳˢ'),
-                              ('subs', '0123456789', subscripts)]:
-            mapping = substitutions(font, features[tag])
-            for original, replacement in zip(src, dst):
-                assert mapping.get(cmap[ord(original)]) == cmap[ord(replacement)], (style, tag, original)
-        glyf = font['glyf']
-        metrics = font['hmtx']
-        for codepoint, name in cmap.items():
-            assert (glyf[name].numberOfContours == 0) == (chr(codepoint) in spaces), (style, name)
-        space, nbsp, thin_space, narrow_nbsp = [metrics[cmap[ord(c)]][0] for c in spaces]
-        assert space == nbsp > thin_space == narrow_nbsp
-        assert 160 <= thin_space <= 180
-        classes = font['GDEF'].table.GlyphClassDef.classDefs
-        for mark in combining_marks:
-            assert metrics[cmap[ord(mark)]][0] == 0
-            assert classes[cmap[ord(mark)]] == 3
-        for group in ('←→↔⇌', '≈≠='):
-            assert len({metrics[cmap[ord(c)]][0] for c in group}) == 1, (style, group)
-        check_accented_letters(font, cmap)
-        check_upper_marks(font, cmap)
-        # x + macron has no precomposed Unicode character.
-        body, accent = glyf['x'], glyf[cmap[0x0304]]
-        dx, dy = attachment(font, 'x', cmap[0x0304])
-        center = dx + (accent.xMin + accent.xMax) / 2
-        assert abs(center - (body.xMin + body.xMax) / 2) <= 2
-        assert body.yMax <= dy + accent.yMin < dy + accent.yMax <= font['OS/2'].usWinAscent
-        assert font['head'].yMin >= -font['OS/2'].usWinDescent
-        assert font['head'].yMax <= font['OS/2'].usWinAscent
-        assert (font['hhea'].ascent, font['hhea'].descent, font['hhea'].lineGap) == (900, -235, 0)
-        os2 = font['OS/2']
-        assert os2.getUnicodeRanges() == intersectUnicodeRanges(cmap.keys())
-        assert (os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap) == (900, -235, 0)
-        for row in (superscripts, subscripts):
-            assert len({font['hmtx'][cmap[ord(c)]][0] for c in row}) == 1
-        for above, below in zip(superscripts, subscripts):
-            sup, sub = glyf[cmap[ord(above)]], glyf[cmap[ord(below)]]
-            assert sup.yMin > sub.yMax > 0 > sub.yMin
-        # At mid-height the bowls of O and Q have the same stem as the original I.
-        stem = glyf['I'].xMax - glyf['I'].xMin
-        if style in original_stems:
-            assert stem == original_stems[style]
-        glyphs = font.getGlyphSet()
-        for letter, expected in [('M', (1,0)), ('M.low', (1,0)), ('a', (1,1)), ('o', (1,1))]:
-            assert topology(glyphs, letter) == expected, (style, letter)
-        if style == 'Regular':
-            # The exit of a meets the cut without an extra ledge or reversal.
-            shaft, handle, join, tip = glyf['a'].coordinates[1:5]
-            assert shaft[0] == handle[0] < join[0] < tip[0]
-            assert abs((join[0]-handle[0])/(handle[1]-join[1])
-                       - (tip[0]-join[0])/(join[1]-tip[1])) < .01
-            for name in ('M','M.low'):
-                points = glyf[name].coordinates
-                assert all((x+307,y) == q for (x,y),q in zip(points[26:36],points[16:26]))
-            for y in (100, 265, 425, 500):
-                for x in range(40, 280, 10):
-                    assert filled(glyphs,'o',x,y) == filled(glyphs,'o',560-x,y)
-            # The two must carry more ink inside its existing raised/lowered box.
-            for char, y_min in [('²', 345), ('₂', -167)]:
-                two = glyf[cmap[ord(char)]]
-                assert (two.xMin, two.xMax, two.yMin, two.yMax) == (39, 318, y_min, y_min + 416)
-                assert ink(font, char) > 55_000
-            # Check the charge's vertical stroke away from its crossbar.
-            assert filled(glyphs, cmap[ord('⁺')], 128, 606)
-            assert not filled(glyphs, cmap[ord('⁺')], 124, 606)
-            # The outward sweep adds ink at the foot and turns upwards at the tip.
-            lam = cmap[ord('λ')]
-            assert filled(glyphs, lam, 32, 15) and not filled(glyphs, lam, 32, 55)
-            assert filled(glyphs, lam, 44, 55)
-        # Keep the lowercase counters open through the full range of weights.
-        for letter, y in [('a', 260), ('e', 365)]:
-            middle = (glyf[letter].xMin + glyf[letter].xMax) / 2
-            assert not filled(glyphs, letter, middle, y), (style, letter)
-        # The small zero keeps a floating slash with white space at both ends.
-        for char in '⁰₀':
-            name = cmap[ord(char)]
-            zero = glyf[name]
-            cx = (zero.xMin + zero.xMax) / 2
-            cy = (zero.yMin + zero.yMax) / 2
-            # Follow the slash through the ring, two white gaps and the floating stroke.
-            scan = (filled(glyphs, name, cx + dy * 97 / 133, cy + dy)
-                    for dy in range(-240, 241, 3))
-            assert [value for value, run in groupby(scan)] == [
-                False, True, False, True, False, True, False
-            ], (style, char)
-            if style in original_stems:
-                for dx, dy, expected in [(0, 0, True), (-40, -55, False), (40, 55, False)]:
-                    assert filled(glyphs, name, cx + dx, cy + dy) == expected, (style, char, dx, dy)
-        for letter in 'OQ':
-            inner_edge = glyf[letter].xMin + stem
-            for offset, expected in [(-2, True), (2, False)]:
-                assert filled(glyphs, letter, inner_edge + offset, 360) == expected, (style, letter)
-    assert ttf['hmtx'].metrics == woff['hmtx'].metrics
-    assert pair_values(ttf) == pair_values(woff)
-    assert ttf.getTableData('GSUB') == woff.getTableData('GSUB')
-    assert ttf.getTableData('GPOS') == woff.getTableData('GPOS')
-    desktop, web = ttf['glyf'], woff['glyf']
-    for name in ttf.getGlyphOrder():
-        assert desktop[name].getCoordinates(desktop) == web[name].getCoordinates(web), (style, name)
-    glyphs = ttf.getGlyphSet()
-    catalan_dot_spacing(ttf, cmap)
-    if index in (1, len(styles)):
-        for letters, expected in [('γλκ←↔≠ßẞ€†‡', (1, 0)), ('δσÆŒ§', (1, 1)),
-                                  ('æœ', (1, 2)), ('≈¡¿', (2, 0)), ('‰', (4, 3))]:
-            for char in letters:
-                assert topology(glyphs, cmap[ord(char)]) == expected, (style, char)
-    if style == 'Thin':
-        # Each prime should have about 24 units of ink across its slanted stroke.
-        for char, count in [('′', 1), ('″', 2)]:
-            name = cmap[ord(char)]
-            span = (filled(glyphs, name, x + 0.5, 600)
-                    for x in range(desktop[name].xMin - 1, desktop[name].xMax + 2))
-            widths = [sum(run) for inked, run in groupby(span) if inked]
-            assert len(widths) == count and all(21 <= w <= 29 for w in widths), (style, char, widths)
-    if weight > 700:
-        ellipsis = desktop[cmap[ord('…')]]
-        start, boxes = 0, []
-        for end in ellipsis.endPtsOfContours:
-            xs = [x for x, _ in ellipsis.coordinates[start:end + 1]]
-            boxes.append((min(xs), max(xs)))
-            start = end + 1
-        boxes.sort()
-        gaps = [right[0] - left[1] for left, right in zip(boxes, boxes[1:])]
-        assert len(gaps) == 2 and gaps[0] == gaps[1], (style, gaps)
-        assert 50 <= gaps[0] <= 65, (style, gaps)
-        if style == 'Black':
-            assert gaps[0] == 56
-    if weight < 400:
-        # Thin diagonal joins stay connected, bowls retain their counters and
-        # the slash remains a separate ink shape in all three sizes of zero.
-        for letters, expected in [('Vvwμ', (1, 0)), ('Δ°αβ', (1, 1)), ('0⁰₀', (2, 1))]:
-            for char in letters:
-                assert topology(glyphs, cmap[ord(char)]) == expected, (style, char)
-        assert topology(glyphs, 'M.science') == (1, 0), (style, 'M.science')
-        degree_name = cmap[ord('°')]
-        degree = desktop[degree_name]
-        middle = (degree.yMin + degree.yMax) / 2
-        for edge in (degree.xMin + 7, degree.xMax - 7):
-            assert filled(glyphs, degree_name, edge, middle), (style, '°')
-    if weight > 700:
-        for char in '"“”«»±≤≥':
-            assert topology(glyphs, cmap[ord(char)]) == (2, 0), (style, char)
-        for char in '@β':
-            assert topology(glyphs, cmap[ord(char)]) == (1, 1), (style, char)
-        for char in '±≤≥':
-            # The lower bar needs actual white space beneath the upper sign.
-            glyph = desktop[cmap[ord(char)]]
-            ends = glyph.endPtsOfContours
-            ranges = []
-            for start, end in zip([-1] + list(ends), ends):
-                ys = [y for x, y in glyph.coordinates[start + 1:end + 1]]
-                ranges.append((min(ys), max(ys)))
-            bottom, top = sorted(ranges)
-            assert top[0] - bottom[1] >= 16, (style, char)
-ink_areas = [sum(ink(f, ch) for ch in sample) for f in faces.values()]
-assert all(light < heavy for light, heavy in zip(ink_areas, ink_areas[1:])), ink_areas
-stems = [f['glyf']['I'].xMax - f['glyf']['I'].xMin for f in faces.values()]
-assert all(light < heavy for light, heavy in zip(stems, stems[1:])), stems
-assert len({f['OS/2'].usWinDescent for f in faces.values()}) == 1
-# The letter-with-dot adjusts its advance to keep both sides of the dot clear.
-assert all(v[0] == faces['Medium']['hmtx'][g][0]
-           for g, v in faces['Regular']['hmtx'].metrics.items() if g != 'ldot')
-package = {f'{ext}/Molsans-{style}.{ext}': dist / f'Molsans-{style}.{ext}'
-           for style in styles for ext in ('ttf', 'woff2')}
-package['LICENSE'] = dist.parent / 'LICENSE'
-with ZipFile(dist / 'Molsans-Family.zip') as archive:
-    assert sorted(archive.namelist()) == sorted(package)
-    for member, path in package.items():
-        assert archive.read(member) == path.read_bytes(), member
-print('Molsans v1.9.1 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')
+
+def verify_open_bowl(font, name, model):
+    g,o = (font['glyf'][key] for key in (name,model))
+    assert g.numberOfContours == 1
+    assert all(p != g.coordinates[i-1] for i,p in enumerate(g.coordinates))
+    # Measure the silhouette on both sides of the lower bowl and on the
+    # closed side above the opening, independently of the stored point order.
+    # Differences in design units from the fitted O at the same height.
+    shaping = min(1., (font['OS/2'].usWeightClass-100)/300) if name == 'G' else 0
+    right_sweep = {.07:13, .19:11, .34:7, .47:2}
+    width = font['hmtx'][name][0] - 2*g.xMin
+    for height in (.07,.19,.34,.47,.63,.83):
+        gy = g.yMin + height*(g.yMax-g.yMin)
+        oy = o.yMin + height*(o.yMax-o.yMin)
+        for right in ((False,True) if height < .5 else (False,)):
+            def edge(key,glyph,y):
+                xs = range(glyph.xMax,glyph.xMin,-1) if right else range(glyph.xMin,glyph.xMax)
+                return next(x for x in xs if ink(font,key,(x,y)))
+            ref = (edge(model,o,oy)-o.xMin)/(o.xMax-o.xMin)
+            expected = g.xMin + ref*width + (shaping*right_sweep[height] if right else 0)
+            assert abs(edge(name,g,gy)-expected) < 2
+    stem = o.coordinates[o.endPtsOfContours[0]+1][0] - o.xMin
+    mid = (g.yMin+g.yMax)/2
+    assert not ink(font,name,(g.xMax-stem/2,mid+.10*(g.yMax-g.yMin)))
+    assert ink(font,name,(g.xMin+.68*(g.xMax-g.xMin),mid-10))
+
+
+def audit_joins(face, native, name):
+    glyph, original = face['glyf'][name], native['glyf'][name]
+    points = [(otRound(x),otRound(y)) for x,y in original.coordinates]
+    assert face['hmtx'][name] == native['hmtx'][name]
+    start = cursor = 0
+    for end,new_end in zip(original.endPtsOfContours,glyph.endPtsOfContours,strict=True):
+        for i in range(start,end+1):
+            p = points[i]
+            entry = glyph.coordinates[cursor]
+            if entry == p:
+                assert glyph.flags[cursor]&1 == original.flags[i]&1
+                cursor += 1
+                continue
+            a = points[i-1 if i > start else end]
+            b = points[i+1 if i < end else start]
+            control,exit_point = glyph.coordinates[cursor+1:cursor+3]
+            assert control == p and [f&1 for f in glyph.flags[cursor:cursor+3]] == [1,0,1], (name,i,p,entry,control)
+            assert (a[0] == p[0] and b[1] == p[1]) or (a[1] == p[1] and b[0] == p[0])
+            for cut,neighbor in [(entry,a),(exit_point,b)]:
+                dx,dy = cut[0]-p[0],cut[1]-p[1]
+                vx,vy = neighbor[0]-p[0],neighbor[1]-p[1]
+                assert dx*vy == dy*vx and dx*vx+dy*vy > 0
+                assert 0 < abs(dx)+abs(dy) <= 14
+            cursor += 3
+        assert cursor == new_end+1
+        start = end+1
+
+
+def audit_noto(donor, face, weight):
+    native = instantiateVariableFont(donor, {'wght':weight, 'wdth':100})
+    # Compare to a serialized instance: intermediate donor axes have
+    # fractional outline coordinates until written to the TrueType grid.
+    encoded = BytesIO()
+    native.save(encoded)
+    native.close()
+    encoded.seek(0)
+    native = TTFont(encoded)
+    cmap, upstream = face.getBestCmap(), native.getBestCmap()
+    assert set(cmap)-set(upstream) == set(map(ord,SIGNS))
+    rounded = 'B D E F H L P R T f t AE OE b.sc d.sc e.sc f.sc h.sc l.sc p.sc r.sc t.sc ae.sc oe.sc gamma.sc'.split()
+    for name in rounded:
+        audit_joins(face,native,name)
+    # End faces of all three arms of E and the four stems of H stay square.
+    for name, tips in [('E',(0,3,4,7,8,11)),('H',(0,1,4,5,6,7,10,11))]:
+        points = face['glyf'][name].coordinates
+        assert all(native['glyf'][name].coordinates[i] in points for i in tips)
+    for cp, name in cmap.items():
+        if cp not in upstream:
+            continue
+        char = chr(cp)
+        base = normalize('NFD',char)[0]
+        if (base in 'MIJGQaeglλα1æBDEFHLPRTftÆŒSs' or char in 'Ŀŀ'
+                or (weight < 400 and any(mark in normalize('NFD',char) for mark in '\u0304\u0308'))):
+            continue
+        assert contour(face,name) == contour(native,upstream[cp]), (weight,char)
+        assert face['hmtx'][name] == native['hmtx'][upstream[cp]], (weight,char)
+    for name,lower,upper in [('S',8,32),('s',7,28),('s.sc',8,30)]:
+        points, ends, flags = contour(face,name)
+        original, old_ends, old_flags = contour(native,name)
+        assert ends == old_ends and flags == old_flags
+        assert face['hmtx'][name][0] == native['hmtx'][name][0]
+        for cut,direction in [(lower,1),(upper,-1)]:
+            dy = sum(points[i][1]-original[i][1] for i in (cut,cut+1))/2
+            assert 20 <= direction*dy <= 34
+            def tip_angle(coordinates):
+                (x,y),(u,v) = coordinates[cut:cut+2]
+                return degrees(atan2(v-y,u-x))
+            assert abs(tip_angle(original)-tip_angle(points)-18) < 2.1
+            assert abs(dist(*points[cut:cut+2])-dist(*original[cut:cut+2])) < 1.5
+        for i,point in enumerate(points):
+            if i not in range(lower-1,lower+3) and i not in range(upper-1,upper+3):
+                assert point == original[i]
+    points, ends, flags = contour(face,'g')
+    original, native_ends, original_flags = contour(native,'g')
+    # The descender and lower outside of the bowl remain native, as does
+    # the floor of the counter where the upper-wall adjustment fades out.
+    assert points[5:31] == original[7:33]
+    start, native_start = ends[0]+1, native_ends[0]+1
+    assert points[start+6:start+9] == original[native_start+6:native_start+9]
+    assert flags[ends[0]+1:] == original_flags[native_ends[0]+1:]
+    assert face['hmtx']['a'] == native['hmtx']['uni0251']
+    ipa = native['glyf']['uni0251'].coordinates
+    shoulder = face['glyf']['a'].coordinates
+    assert shoulder[6][1] == shoulder[7][1] == shoulder[8][1] == ipa[6][1]
+    assert shoulder[38][1] == shoulder[39][1] == shoulder[40][1] == ipa[39][1]
+    assert 18 <= native['glyf']['uni0251'].xMax - face['glyf']['a'].xMax <= 30
+    assert face['hmtx']['g'] == native['hmtx']['g']
+    native_g = native['glyf']['G'].coordinates
+    assert abs(g_bar(face)[1]-g_bar(face)[0] - (native_g[0][1]-native_g[-1][1])) <= 1
+    assert contour(face,'M.science') == contour(native,'M')
+    assert face['hmtx']['J'] == native['hmtx']['J.salt']
+    assert face['glyf']['I'].xMax-face['glyf']['I'].xMin == native['glyf']['I.salt'].xMax-native['glyf']['I.salt'].xMin
+    for ch in SCRIPTS + 'ᵈᵉʳˢªº':
+        name = cmap[ord(ch)]
+        assert contour(face,name) == contour(native,upstream[ord(ch)]), (weight,ch)
+        assert face['hmtx'][name] == native['hmtx'][upstream[ord(ch)]], (weight,ch)
+        if face['glyf'][name].isComposite():
+            assert [c.getComponentInfo() for c in face['glyf'][name].components] == [
+                c.getComponentInfo() for c in native['glyf'][upstream[ord(ch)]].components]
+    native.close()
+
+
+def g_bar(font):
+    points = font['glyf']['G'].coordinates
+    return next((y,v) for (x,y),(u,v) in zip(points,points[1:])
+                if x == u and v > y and .50 < x/font['hmtx']['G'][0] < .54)
+
+
+def verify(donor_path=None):
+    repertoire = set(subset.parse_unicodes((DIST.parent/'source/repertoire.txt').read_text()))
+    assert len(repertoire) == 246
+    donor = None
+    if donor_path:
+        donor = TTFont(donor_path)
+        opts = subset.Options()
+        opts.glyph_names = True
+        opts.layout_features = ['*']
+        s = subset.Subsetter(options=opts)
+        s.populate(unicodes=repertoire, glyphs=['uni0251','I.salt'])
+        s.subset(donor)
+    css_path = DIST/'molsans.css'
+    css = css_path.read_text()
+    MEMBERS['woff2/'+css_path.name] = css_path
+    assert css.count('@font-face') == css.count("font-family: 'Molsans';") == len(STYLES)
+    last_stem = 0
+    for index,style in enumerate(STYLES,1):
+        weight = index*100
+        ps = f'Molsans-{style}'
+        assert f"font-weight: {weight};\n  src: url('{ps}.woff2')" in css
+        with TTFont(DIST/f'{ps}.ttf') as font, TTFont(DIST/f'{ps}.woff2') as web:
+            cmap, glyf = font.getBestCmap(), font['glyf']
+            assert set(cmap) == repertoire
+            assert cmap == web.getBestCmap() and font.getGlyphOrder() == web.getGlyphOrder()
+            assert font['hmtx'].metrics == web['hmtx'].metrics
+            for name in font.getGlyphOrder():
+                assert contour(font,name) == contour(web,name), (style,name)
+            for f in (font,web):
+                assert f['OS/2'].usWeightClass == weight
+                assert f['name'].getDebugName(16) == 'Molsans'
+                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 2.000'
+                assert abs(f['head'].fontRevision-2.000) < 1/65536
+                assert f['name'].getDebugName(17) == style
+                assert f['name'].getDebugName(1) == ('Molsans' if style in ('Regular','Bold') else f'Molsans {style}')
+                assert f['name'].getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
+                assert bool(f['OS/2'].fsSelection & 32) == bool(f['head'].macStyle & 1) == (weight == 700)
+                assert 'The Noto Project Authors' in f['name'].getDebugName(0)
+                assert 'fvar' not in f and 'gasp' in f
+            for table in ('GSUB','GPOS','GDEF'):
+                assert font.getTableData(table) == web.getTableData(table)
+            features = {r.FeatureTag for r in font['GSUB'].table.FeatureList.FeatureRecord}
+            assert {'ss01','calt','ccmp','sups','subs','liga'} <= features
+            assert glyf['M'].yMax-glyf['M.low'].yMax == 24
+            assert glyf['I'].numberOfContours == 1 and len(glyf['I'].coordinates) == 4
+            stem = glyf['I'].xMax - glyf['I'].xMin
+            assert stem > last_stem
+            last_stem = stem
+            assert glyf['l'].numberOfContours == glyf['lambda'].numberOfContours == 1
+            for name, crown, join in [('a',7,11), ('g',0,4)]:
+                glyph = glyf[name]
+                arc = list(glyph.coordinates[crown:join+2])
+                assert glyph.numberOfContours == 2
+                assert all((flag & 1) == 0 for flag in glyph.flags[crown+1:join])
+                assert arc[0][1] == arc[1][1]
+                lean = .072 if name == 'a' else 0
+                inside = 35 if name == 'a' else 47
+                for edge,handle in [(join,join-1),(inside,inside+1)]:
+                    x,y = glyph.coordinates[edge]
+                    u,v = glyph.coordinates[handle]
+                    assert abs((u-x)-lean*(v-y)) <= 1
+                assert all(y >= v for (_,y),(_,v) in zip(arc,arc[1:]))
+                verify_upper_shoulders(font,name,43 if name == 'a' else 38,inside)
+            # Sample actual ink on both sides of the counter where the
+            # shoulder lands. The published Black previously differed by 21 units.
+            a = glyf['a']
+            y = a.coordinates[11][1]+.1
+            split = (a.coordinates[43][0]+a.coordinates[35][0])//2
+            left = sum(ink(font,'a',(x+.5,y)) for x in range(a.xMin,split))
+            right = sum(ink(font,'a',(x+.5,y)) for x in range(split,a.xMax+1))
+            assert abs(left-right) <= 2, (style,left,right)
+            e = glyf['e']
+            for first,last in [(5,6),(32,33)] if weight <= 200 else [(5,6),(27,28)]:
+                x,y = e.coordinates[first]
+                u,v = e.coordinates[last]
+                assert abs((v-y)/(u-x) - 0.2) < 0.003
+            ae = glyf['ae']
+            assert ae.numberOfContours == 3
+            eye = ae.endPtsOfContours[-2]+1
+            outer,left_eye,_ = ae.endPtsOfContours
+            upper = eye+(7 if weight == 100 else 3)
+            for indices in [(outer-17,outer-16,upper,upper+1),
+                            (outer+1,left_eye,6,5)]:
+                # The two ends of *each* half lie on one line, within grid rounding.
+                intercepts = [y-.2*x for x,y in (ae.coordinates[i] for i in indices)]
+                assert max(intercepts)-min(intercepts) <= 1.01
+            for x in range(ae.coordinates[left_eye][0],ae.coordinates[6][0]+1,4):
+                edge_y = ae.coordinates[6][1]+.2*(x-ae.coordinates[6][0])
+                assert ink(font,'ae',(x,edge_y+10))
+            floor_x,floor_y = ae.coordinates[outer+7]
+            left_x,left_y = ae.coordinates[outer+1]
+            assert left_y + .2*(floor_x-left_x) - floor_y >= 60
+            verify_spacing(font)
+            verify_open_bowl(font,'G','O')
+            verify_open_bowl(font,'g.sc','o.sc')
+            bottom,top = g_bar(font)
+            assert abs(top - (357+min(18,(weight-100)*.06))) <= 2
+            if weight in (100,400):
+                assert (bottom,top) == ((334,359) if weight == 100 else (295,375))
+            assert all(ink(font,'G',(450,y)) for y in (bottom+1,top-1))
+            assert not any(ink(font,'G',(450,y)) for y in (bottom-1,top+1))
+            if weight == 100:
+                # Across the upper-left shoulder, along a unit-length radial.
+                thickness = sum(ink(font,'e',(280-.8*r,268+.6*r)) for r in range(100,320))
+                assert 24 <= thickness <= 28
+            assert -20-.34*stem <= glyf['Q'].yMin < -10 and glyf['Q'].numberOfContours == 2
+            # The tail must reach into the counter, even as heavier bowls narrow it.
+            assert any(ink(font,'Q',(x,195)) and not ink(font,'O',(x,195))
+                       for x in range(font['hmtx']['Q'][0]//2,glyf['O'].xMax,4))
+            for name in ('one','one.lf','one.osf'):
+                coords = contour(font,name)[0]
+                floor = [x for x,y in coords if y == 0]
+                assert len(floor) == 2 and max(floor)-min(floor) > .4*font['hmtx'][name][0]
+            assert glyf['one.tosf'].components[0].glyphName == 'one.osf'
+            assert glyf['alpha'].numberOfContours == 2
+            def right_edge(y):
+                return next(x for x in range(glyf['alpha'].xMax,0,-2) if ink(font,'alpha',(x,y)))
+            assert right_edge(480) > right_edge(270) + 25
+            # The thicker crossing naturally occupies more of the waist.
+            assert right_edge(50) > right_edge(270) + (50 if weight <= 400 else 15)
+            for char in 'èéêë':
+                assert glyf[cmap[ord(char)]].components[0].glyphName == 'e'
+            assert glyf['J'].yMin == glyf['o'].yMin and glyf['J'].yMax == glyf['I'].yMax
+            assert contour(font,'J') == contour(font,'J.salt')
+            assert font['hmtx']['ldot'][0] >= font['hmtx']['l'][0]
+            for char in 'àáâãäåā':
+                name = cmap[ord(char)]
+                assert glyf[name].components[0].glyphName == 'a'
+                assert font['hmtx'][name][0] == font['hmtx']['a'][0]
+            assert glyf['amacron'].components[1].y == 22
+            for ch, count in zip(SIGNS, (1,1,1,2,2,1,2,2)):
+                assert glyf[cmap[ord(ch)]].numberOfContours == count, (style,ch)
+            if donor:
+                audit_noto(donor,font,weight)
+            for ext in ('ttf','woff2'):
+                name = f'{ps}.{ext}'
+                MEMBERS[f'{ext}/{name}'] = DIST/name
+    if donor:
+        donor.close()
+    with ZipFile(DIST/'Molsans-Family.zip') as archive:
+        assert set(archive.namelist()) == set(MEMBERS)
+        for name,path in MEMBERS.items():
+            assert archive.read(name) == path.read_bytes(), name
+
+
+if __name__ == '__main__':
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('noto', nargs='?', type=Path)
+    verify(parser.parse_args().noto)
+    print('Molsans v2.0 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')

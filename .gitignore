@@ -1,6 +1,3 @@
 .DS_Store
 .venv/
 __pycache__/
-/source/outline
-/source/normalize
-/source/boolean

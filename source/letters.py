@@ -8,7 +8,7 @@ from fontTools.misc.roundTools import otRound
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
-from noto_joins import LETTER_JOINS, round_joins
+from joins import LETTER_JOINS, round_joins
 
 
 def round_bowl_join(glyph, model, outside, counter, lean=0):

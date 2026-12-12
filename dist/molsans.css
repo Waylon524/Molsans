@@ -1,0 +1,62 @@
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 100;
+  src: url('Molsans-Thin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 200;
+  src: url('Molsans-ExtraLight.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 300;
+  src: url('Molsans-Light.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 400;
+  src: url('Molsans-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 500;
+  src: url('Molsans-Medium.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 600;
+  src: url('Molsans-SemiBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 700;
+  src: url('Molsans-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 800;
+  src: url('Molsans-ExtraBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Molsans';
+  font-style: normal;
+  font-weight: 900;
+  src: url('Molsans-Black.woff2') format('woff2');
+}

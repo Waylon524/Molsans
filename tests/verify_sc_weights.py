@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "source/sc"))
 from source_han import gb2312_han
 SC = ROOT / "dist/sc"
 STYLES = ("Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black")
+LATIN_STEMS = (26, 39, 58, 90, 102, 115, 130, 161, 185)
 
 
 def verify_punctuation(font):
@@ -94,26 +95,37 @@ with ZipFile(SC / "MolsansSC-Family.zip") as bundle:
             filename = f"{stem}.{ext}"
             assert bundle.read(f"{ext}/{filename}") == (SC / filename).read_bytes()
         assert f"font-weight: {i * 100};" in css and f"./{stem}.woff2" in css
+        # Mixed Bold uses the standalone SemiBold outlines. Medium, SemiBold,
+        # ExtraBold and Black use intermediate instances of the Latin source.
+        reference = "SemiBold" if style == "Bold" else style
         with (TTFont(SC / f"{stem}.ttf") as desktop, TTFont(SC / f"{stem}.woff2") as web,
-              TTFont(ROOT / f"dist/Molsans-{style}.ttf") as latin):
+              TTFont(ROOT / f"dist/Molsans-{reference}.ttf") as latin):
             for font in (desktop, web):
                 assert font.getBestCmap() == reference_cmap
                 assert font["name"].getDebugName(16) == "Molsans SC"
                 assert font["name"].getDebugName(17) == style and font["name"].getDebugName(6) == stem
                 assert font["OS/2"].usWeightClass == i * 100
-                assert abs(font["head"].fontRevision - 1.100) < 1/65536
+                assert abs(font["head"].fontRevision - 1.200) < 1/65536
+                assert font["name"].getDebugName(5) == "Version 1.200; base Version 2.100"
+                assert bool(font["OS/2"].fsSelection & 32) == bool(font["head"].macStyle & 1) == (i == 7)
                 assert all(font["hmtx"][n][0] == width for n, width in regular_advances.items())
                 assert "The Noto Project Authors" in font["name"].getDebugName(0)
                 assert "Adobe" in font["name"].getDebugName(0)
                 verify_punctuation(font)
             assert desktop["hmtx"].metrics == web["hmtx"].metrics
+            for table in ("GSUB", "GDEF", "GPOS"):
+                assert desktop.getTableData(table) == web.getTableData(table), (style, table)
             dg, wg, lg = desktop["glyf"], web["glyf"], latin["glyf"]
             for name in desktop.getGlyphOrder():
                 assert dg[name].getCoordinates(dg) == wg[name].getCoordinates(wg), (style, name)
             assert all(reference_cmap[cp] == name for cp, name in latin.getBestCmap().items())
-            for name in latin.getGlyphOrder():
-                assert desktop["hmtx"][name] == latin["hmtx"][name]
-                assert dg[name].getCoordinates(dg) == lg[name].getCoordinates(lg), (style, name)
+            assert dg["I"].xMax - dg["I"].xMin == LATIN_STEMS[i-1], style
+            if i <= 4 or i == 7:
+                for name in latin.getGlyphOrder():
+                    assert desktop["hmtx"][name] == latin["hmtx"][name], (style, name)
+                    assert dg[name].getCoordinates(dg) == lg[name].getCoordinates(lg), (style, name)
+            else:
+                assert dg["I"].xMax - dg["I"].xMin < lg["I"].xMax - lg["I"].xMin
             outlines = desktop.getGlyphSet()
             top_fold(outlines[reference_cmap[ord("子")]], 660, 820, 450)
             top_fold(outlines[reference_cmap[ord("水")]], 460, 650, 180)

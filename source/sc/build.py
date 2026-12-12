@@ -14,7 +14,7 @@ from source_han import DEFAULT_DONOR, HOOK_FORMS, adapted_glyphs, read_donor
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SC_VERSION = "1.100"
+SC_VERSION = "1.200"
 
 
 def add_han(font, glyphs, advances=None):

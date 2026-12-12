@@ -1,6 +1,7 @@
-"""Build the nine static Molsans SC faces against the corresponding Latin weights."""
+"""Fit the nine Molsans SC weights to the original Han stroke progression."""
 from argparse import ArgumentParser
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from hashlib import sha256
@@ -23,6 +24,9 @@ from soft_corners import round_joins
 from source_han import DEFAULT_DONOR, EXTRA_HAN, HOOK_FORMS, PUNCTUATION, gb2312_han, read_donor
 from weight_hooks import draw_weighted_strokes, hook_map
 
+sys.path.insert(0, str(ROOT / "source"))
+from latin import DEFAULT_NOTO, make_face, prepare_donor
+
 
 # Keep the original SC weight progression independent of the Latin design.
 # The Regular face uses the corresponding static Adobe master.
@@ -32,6 +36,12 @@ HAN_AXIS = {
     "ExtraBold": 662.45, "Black": 827.85,
 }
 STYLES = tuple(HAN_AXIS)
+# Hold the text weights steady. Above Regular, interpolate the Latin and
+# science glyphs more gradually to match the original Han strokes. The
+# mixed Bold pairs the SemiBold Latin drawing with the full Han Bold.
+LATIN_AXIS = {
+    "Medium": 465, "SemiBold": 530, "Bold": 600, "ExtraBold": 740, "Black": 860,
+}
 VF_DIGEST = "e4fb7711890d8237bd2dfbbcf14f2fd26c2c5cedb29a44fcc60bef1447690422"
 SC = ROOT / "dist/sc"
 
@@ -96,8 +106,10 @@ def weighted_glyph(source, terminals, relative_stem, char, style):
     return pen.glyph()
 
 
-def build_face(style, variable, hooks, chars, output):
-    with TTFont(ROOT / f"dist/Molsans-{style}.ttf", recalcTimestamp=False) as font:
+def build_face(style, variable, hooks, chars, output, noto):
+    weight = (STYLES.index(style) + 1) * 100
+    axis = LATIN_AXIS.get(style, weight)
+    with make_face(noto, style, weight, optical_weight=axis) as font:
         location = HAN_AXIS[style]
         bar = variable.getBestCmap()[ord("一")]
         scale = bar_width(variable, bar, location) / bar_width(variable, bar, HAN_AXIS["Regular"])
@@ -120,7 +132,7 @@ def build_face(style, variable, hooks, chars, output):
         font.save(output / f"{postscript}.ttf")
         font.flavor = "woff2"
         font.save(output / f"{postscript}.woff2")
-        print(f"{style:10s}  Source Han wght {location:6.2f}", flush=True)
+        print(f"{style:10s}  Source Han wght {location:6.2f}  Noto Sans wght {axis}", flush=True)
 
 
 def package(output):
@@ -149,6 +161,7 @@ def package(output):
 
 def main():
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--noto", type=Path, default=DEFAULT_NOTO, help="Noto Sans 2.015 variable TTF")
     parser.add_argument("--variable", type=Path, required=True, help="Adobe SourceHanSansSC-VF.otf (2.005R)")
     parser.add_argument("--source-han", type=Path, default=DEFAULT_DONOR, help="SourceHanSansSC-Regular.otf (2.005R)")
     args = parser.parse_args()
@@ -157,12 +170,13 @@ def main():
     with TTFont(ROOT / "dist/Molsans-Regular.ttf") as latin:
         latin_cmap = latin.getBestCmap()
         chars = [c for c in gb2312_han() + PUNCTUATION + HOOK_FORMS + EXTRA_HAN if ord(c) not in latin_cmap]
-    with read_donor(args.source_han) as donor, TTFont(args.variable) as variable, TemporaryDirectory(dir=SC) as tmp:
+    with (read_donor(args.source_han) as donor, TTFont(args.variable) as variable,
+          prepare_donor(args.noto) as noto, TemporaryDirectory(dir=SC) as tmp):
         output = Path(tmp)
         hooks = hook_map(donor, variable, chars)
         for style in STYLES:
             if style != "Regular":
-                build_face(style, variable, hooks, chars, output)
+                build_face(style, variable, hooks, chars, output, noto)
         package(output)
         for file in sorted(output.iterdir()):
             file.replace(SC / file.name)

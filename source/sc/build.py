@@ -14,7 +14,7 @@ from source_han import DEFAULT_DONOR, HOOK_FORMS, adapted_glyphs, read_donor
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SC_VERSION = "1.003"
+SC_VERSION = "1.100"
 
 
 def add_han(font, glyphs, advances=None):
@@ -106,10 +106,10 @@ def main():
                 if not rounded:
                     add_punctuation(font)
                 ofl = (output / license_file).read_text(encoding="utf-8")
-                mit = (output / "MIT-Molsans.txt").read_text(encoding="utf-8")
+                latin_notices = font["name"].getDebugName(13)
                 notices = {
                     0: font["name"].getDebugName(0) + ". " + donor["name"].getDebugName(0),
-                    13: ofl + "\nOriginal Molsans components:\n\n" + mit,
+                    13: ofl + "\nLatin components:\n\n" + latin_notices,
                     14: "https://openfontlicense.org/open-font-license-official-text/",
                 }
                 name_font(font, family, postscript, "0.400" if rounded else SC_VERSION, notices)

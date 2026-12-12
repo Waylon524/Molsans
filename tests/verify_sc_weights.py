@@ -68,6 +68,7 @@ with TTFont(SC / "MolsansSC-Regular.ttf") as regular:
 assert len(regular_advances) == 6763
 areas = {}
 with ZipFile(SC / "MolsansSC-Family.zip") as bundle:
+    assert bundle.read("OFL-Latin.txt") == (SC.parent / "OFL.txt").read_bytes()
     css = bundle.read("woff2/molsans-sc.css").decode()
     assert css == (SC / "molsans-sc.css").read_text()
     assert all(bundle.read(n) == (SC / n).read_bytes() for n in ("OFL.txt", "MIT-Molsans.txt"))
@@ -84,14 +85,18 @@ with ZipFile(SC / "MolsansSC-Family.zip") as bundle:
                 assert font["name"].getDebugName(16) == "Molsans SC"
                 assert font["name"].getDebugName(17) == style and font["name"].getDebugName(6) == stem
                 assert font["OS/2"].usWeightClass == i * 100
-                assert abs(font["head"].fontRevision - 1.003) < 1/65536
+                assert abs(font["head"].fontRevision - 1.100) < 1/65536
                 assert all(font["hmtx"][n][0] == width for n, width in regular_advances.items())
+                assert "The Noto Project Authors" in font["name"].getDebugName(0)
+                assert "Adobe" in font["name"].getDebugName(0)
                 verify_punctuation(font)
             assert desktop["hmtx"].metrics == web["hmtx"].metrics
             dg, wg, lg = desktop["glyf"], web["glyf"], latin["glyf"]
             for name in desktop.getGlyphOrder():
                 assert dg[name].getCoordinates(dg) == wg[name].getCoordinates(wg), (style, name)
+            assert all(reference_cmap[cp] == name for cp, name in latin.getBestCmap().items())
             for name in latin.getGlyphOrder():
+                assert desktop["hmtx"][name] == latin["hmtx"][name]
                 assert dg[name].getCoordinates(dg) == lg[name].getCoordinates(lg), (style, name)
             outlines = desktop.getGlyphSet()
             top_fold(outlines[reference_cmap[ord("子")]], 660, 820, 450)

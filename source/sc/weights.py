@@ -1,6 +1,5 @@
 """Build the nine static Molsans SC faces against the corresponding Latin weights."""
 from argparse import ArgumentParser
-from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -24,7 +23,14 @@ from source_han import DEFAULT_DONOR, HOOK_FORMS, PUNCTUATION, gb2312_han, read_
 from weight_hooks import draw_weighted_strokes, hook_map
 
 
-STYLES = ("Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black")
+# Keep the original SC weight progression independent of the Latin design.
+# The Regular face uses the corresponding static Adobe master.
+HAN_AXIS = {
+    "Thin": 250.01, "ExtraLight": 291.33, "Light": 333.98, "Regular": 400,
+    "Medium": 435.68, "SemiBold": 471.36, "Bold": 510.88,
+    "ExtraBold": 662.45, "Black": 827.85,
+}
+STYLES = tuple(HAN_AXIS)
 VF_DIGEST = "e4fb7711890d8237bd2dfbbcf14f2fd26c2c5cedb29a44fcc60bef1447690422"
 SC = ROOT / "dist/sc"
 
@@ -34,23 +40,6 @@ def bar_width(variable, glyph_name, weight):
     pen = BoundsPen(source)
     source[glyph_name].draw(pen)
     return pen.bounds[3] - pen.bounds[1]
-
-
-def matching_axis(variable, relative_stem):
-    # Match the change in 一 to that of Latin I, anchored to the released Regular.
-    width = partial(bar_width, variable, variable.getBestCmap()[ord("一")])
-    regular = width(400)
-    wanted = regular * relative_stem
-    axis = variable["fvar"].axes[0]
-    lo, hi = axis.minValue, axis.maxValue
-    for _ in range(15):
-        middle = (lo + hi) / 2
-        if width(middle) < wanted:
-            lo = middle
-        else:
-            hi = middle
-    weight = round((lo + hi) / 2, 2)
-    return weight, width(weight) / regular
 
 
 def weighted_glyph(source, terminals, relative_stem, punctuation):
@@ -76,10 +65,11 @@ def weighted_glyph(source, terminals, relative_stem, punctuation):
     return pen.glyph()
 
 
-def build_face(style, variable, regular_stem, hooks, chars, output):
+def build_face(style, variable, hooks, chars, output):
     with TTFont(ROOT / f"dist/Molsans-{style}.ttf", recalcTimestamp=False) as font:
-        stem = font["glyf"]["I"]
-        location, scale = matching_axis(variable, (stem.xMax - stem.xMin) / regular_stem)
+        location = HAN_AXIS[style]
+        bar = variable.getBestCmap()[ord("一")]
+        scale = bar_width(variable, bar, location) / bar_width(variable, bar, HAN_AXIS["Regular"])
         source = variable.getGlyphSet(location={"wght": location})
         cmap = variable.getBestCmap()
         glyphs, advances = {}, {}
@@ -120,6 +110,8 @@ def package(output):
                 item.external_attr = 0o100644 << 16
                 archive.writestr(item, path.read_bytes(), compress_type=ZIP_DEFLATED)
         archive.writestr(ZipInfo(f"woff2/{css.name}"), stylesheet, compress_type=ZIP_DEFLATED)
+        archive.writestr(ZipInfo("OFL-Latin.txt"), (SC.parent / "OFL.txt").read_bytes(),
+                         compress_type=ZIP_DEFLATED)
         for name in ("OFL.txt", "MIT-Molsans.txt"):
             archive.writestr(ZipInfo(name), (SC / name).read_bytes(), compress_type=ZIP_DEFLATED)
 
@@ -133,15 +125,13 @@ def main():
         parser.error("expected the official 2.005R SourceHanSansSC-VF.otf")
     with TTFont(ROOT / "dist/Molsans-Regular.ttf") as latin:
         latin_cmap = latin.getBestCmap()
-        base = latin["glyf"]["I"]
-        regular_stem = base.xMax - base.xMin
         chars = [c for c in gb2312_han() + PUNCTUATION + HOOK_FORMS if ord(c) not in latin_cmap]
     with read_donor(args.source_han) as donor, TTFont(args.variable) as variable, TemporaryDirectory(dir=SC) as tmp:
         output = Path(tmp)
         hooks = hook_map(donor, variable, chars)
         for style in STYLES:
             if style != "Regular":
-                build_face(style, variable, regular_stem, hooks, chars, output)
+                build_face(style, variable, hooks, chars, output)
         package(output)
         for file in sorted(output.iterdir()):
             file.replace(SC / file.name)

@@ -7,12 +7,14 @@ from tempfile import TemporaryDirectory
 from fontTools.ttLib import TTFont
 
 from glyphs import make_glyphs
+from punctuation import add_punctuation
 from hook_detection import find_hooks
 from hook_style import lift_hooks
 from source_han import DEFAULT_DONOR, HOOK_FORMS, adapted_glyphs, read_donor
 
 
 ROOT = Path(__file__).resolve().parents[2]
+SC_VERSION = "1.003"
 
 
 def add_han(font, glyphs, advances=None):
@@ -101,6 +103,8 @@ def main():
                     print(f"Lifted {sum(map(len, hooks_by_char.values()))} vertical hooks "
                           f"across {len(hooks_by_char)} codepoints.")
                 add_han(font, glyphs, advances)
+                if not rounded:
+                    add_punctuation(font)
                 ofl = (output / license_file).read_text(encoding="utf-8")
                 mit = (output / "MIT-Molsans.txt").read_text(encoding="utf-8")
                 notices = {
@@ -108,7 +112,7 @@ def main():
                     13: ofl + "\nOriginal Molsans components:\n\n" + mit,
                     14: "https://openfontlicense.org/open-font-license-official-text/",
                 }
-                name_font(font, family, postscript, "0.400" if rounded else "1.000", notices)
+                name_font(font, family, postscript, "0.400" if rounded else SC_VERSION, notices)
                 font.save(folder / f"{postscript}.ttf")
                 font.flavor = "woff2"
                 font.save(folder / f"{postscript}.woff2")

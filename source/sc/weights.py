@@ -16,7 +16,8 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-from build import ROOT, add_han, name_font
+from build import ROOT, SC_VERSION, add_han, name_font
+from punctuation import add_punctuation
 from diagonal_folds import smooth_folds
 from soft_corners import round_joins
 from source_han import DEFAULT_DONOR, HOOK_FORMS, PUNCTUATION, gb2312_han, read_donor
@@ -90,10 +91,11 @@ def build_face(style, variable, regular_stem, hooks, chars, output):
                 raise ValueError(f"Cannot construct {style} {char} (U+{ord(char):04X})") from error
             advances[char] = donor.width
         add_han(font, glyphs, advances)
+        add_punctuation(font)
         with TTFont(SC / "MolsansSC-Regular.ttf") as regular:
             notices = {i: regular["name"].getDebugName(i) for i in (0, 13, 14)}
         postscript = f"MolsansSC-{style}"
-        name_font(font, "Molsans SC", postscript, "1.000", notices, style=style)
+        name_font(font, "Molsans SC", postscript, SC_VERSION, notices, style=style)
         font.save(output / f"{postscript}.ttf")
         font.flavor = "woff2"
         font.save(output / f"{postscript}.woff2")

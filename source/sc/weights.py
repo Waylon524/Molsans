@@ -20,7 +20,7 @@ from build import ROOT, SC_VERSION, add_han, name_font
 from punctuation import add_punctuation
 from diagonal_folds import smooth_folds
 from soft_corners import round_joins
-from source_han import DEFAULT_DONOR, HOOK_FORMS, PUNCTUATION, gb2312_han, read_donor
+from source_han import DEFAULT_DONOR, EXTRA_HAN, HOOK_FORMS, PUNCTUATION, gb2312_han, read_donor
 from weight_hooks import draw_weighted_strokes, hook_map
 
 
@@ -156,7 +156,7 @@ def main():
         parser.error("expected the official 2.005R SourceHanSansSC-VF.otf")
     with TTFont(ROOT / "dist/Molsans-Regular.ttf") as latin:
         latin_cmap = latin.getBestCmap()
-        chars = [c for c in gb2312_han() + PUNCTUATION + HOOK_FORMS if ord(c) not in latin_cmap]
+        chars = [c for c in gb2312_han() + PUNCTUATION + HOOK_FORMS + EXTRA_HAN if ord(c) not in latin_cmap]
     with read_donor(args.source_han) as donor, TTFont(args.variable) as variable, TemporaryDirectory(dir=SC) as tmp:
         output = Path(tmp)
         hooks = hook_map(donor, variable, chars)

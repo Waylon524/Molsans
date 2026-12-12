@@ -21,6 +21,7 @@ ROUNDED_URL = "https://github.com/CyanoHao/Resource-Han-Rounded/releases/downloa
 PUNCTUATION = "　〇、。，；：？！（）〔〕【】《》〈〉「」『』［］｛｝％～￥"
 # The standalone character, its Kangxi radical and the CJK vertical-hook stroke.
 HOOK_FORMS = "亅⼅㇚"
+EXTRA_HAN = "鎓"
 
 
 def gb2312_han():
@@ -49,7 +50,7 @@ def adapted_glyphs(donor, existing_cmap, *, rounded=False, characters=None, fold
     outlines = donor.getGlyphSet()
     cmap = donor.getBestCmap()
     if characters is None:
-        characters = gb2312_han() + PUNCTUATION + ("" if rounded else HOOK_FORMS)
+        characters = gb2312_han() + PUNCTUATION + ("" if rounded else HOOK_FORMS + EXTRA_HAN)
     glyphs = {}
     advances = {}
     scale = 0.98 if rounded else 0.97

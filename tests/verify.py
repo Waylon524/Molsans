@@ -160,6 +160,10 @@ def audit_noto(donor, face, weight):
         if cp not in upstream:
             continue
         char = chr(cp)
+        # Greek composites share the Latin corner treatment and upright I.
+        if char in 'ΒΕΗΙΡΤ':
+            assert contour(face,name) == contour(face,dict(zip('ΒΕΗΙΡΤ', 'BEHIPT'))[char])
+            continue
         base = normalize('NFD',char)[0]
         if (base in 'MIJGQaeglλα1æBDEFHLPRTftÆŒSs' or char in 'Ŀŀ'
                 or (weight < 400 and any(mark in normalize('NFD',char) for mark in '\u0304\u0308'))):
@@ -220,7 +224,9 @@ def g_bar(font):
 
 def verify(donor_path=None):
     repertoire = set(subset.parse_unicodes((DIST.parent/'source/repertoire.txt').read_text()))
-    assert len(repertoire) == 246
+    assert len(repertoire) == 295
+    greek = 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρςστυφχψωϑϕϖϰϱϵ'
+    assert set(map(ord, greek + 'ɪᴇ℃')) <= repertoire
     donor = None
     if donor_path:
         donor = TTFont(donor_path)
@@ -262,6 +268,8 @@ def verify(donor_path=None):
             features = {r.FeatureTag for r in font['GSUB'].table.FeatureList.FeatureRecord}
             assert {'ss01','calt','ccmp','sups','subs','liga'} <= features
             assert glyf['M'].yMax-glyf['M.low'].yMax == 24
+            assert contour(font,'Mu') == contour(font,'M.science')
+            assert all(glyf[cmap[ord(c)]].numberOfContours for c in greek + 'ɪᴇ℃')
             assert glyf['I'].numberOfContours == 1 and len(glyf['I'].coordinates) == 4
             stem = glyf['I'].xMax - glyf['I'].xMin
             assert stem > last_stem

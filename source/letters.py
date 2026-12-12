@@ -504,6 +504,9 @@ def apply_letters(font, accent_source):
     # Native m supplies both arches. Extend only its straight uprights.
     native_m = g['M']
     put('M.science', deepcopy(native_m), hm['M'][0])
+    # Greek capital mu references the Latin M upstream. Keep its diagonals
+    # even when the Latin letter uses the double arch.
+    g['Mu'].components[0].glyphName = 'M.science'
     for name, top in [('M', native_m.yMax), ('M.low', native_m.yMax-24)]:
         arches = deepcopy(g['m'])
         dx = otRound((hm['M'][0] - hm['m'][0])/2)

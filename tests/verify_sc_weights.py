@@ -63,6 +63,7 @@ def top_fold(glyph, ymin, ymax, min_run):
 
 with TTFont(SC / "MolsansSC-Regular.ttf") as regular:
     reference_cmap = regular.getBestCmap()
+    assert set(map(ord, "鎓εζηπτχɪᴇ")) <= set(reference_cmap)
     han_names = [reference_cmap[ord(c)] for c in gb2312_han()]
     regular_advances = {n: regular["hmtx"][n][0] for n in han_names}
 assert len(regular_advances) == 6763
@@ -101,7 +102,7 @@ with ZipFile(SC / "MolsansSC-Family.zip") as bundle:
             outlines = desktop.getGlyphSet()
             top_fold(outlines[reference_cmap[ord("子")]], 660, 820, 450)
             top_fold(outlines[reference_cmap[ord("水")]], 460, 650, 180)
-            for char in "一子水学分生永国器繁鬓":
+            for char in "一子水学分生永国器繁鬓鎓":
                 pen = AreaPen(outlines)
                 outlines[reference_cmap[ord(char)]].draw(pen)
                 ink = abs(pen.value)

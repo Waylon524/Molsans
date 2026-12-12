@@ -24,11 +24,13 @@ v1.8 调整了 Molsans Noto 的单层 a 和无耳 g，重新平衡字顶两侧�
 
 ![相同字号下的两套 Molsans，左为自绘版，右为 Noto Sans 改绘版](docs/molsans-latin-editions.png)
 
-## Molsans SC · 简体中文
+## Molsans SC v1.0.3 · 简体中文
 
 简体中文版使用独立的字体家族 **Molsans SC**，提供 9 档字重。[全套 ZIP（TTF、WOFF2、CSS）](dist/sc/MolsansSC-Family.zip?raw=true) · [Regular TTF](dist/sc/MolsansSC-Regular.ttf?raw=true) · [Molsans 在线样张](https://molstage.com/molsans)
 
-![Molsans SC 九档字重的中西文对照](docs/molsans-sc-weights.png)
+v1.0.3 同步自绘版 v1.9.1。连续输入两个破折号「——」或省略号「……」时，OpenType `ccmp` 将它们排为两字宽的连续横线或六个等距居中点。单个符号保留西文排法。`kern` 收紧相邻的全角括号、书名号和点号。SemiBold 至 Black 还为「图」「酶」内部的点画留出空间。
+
+[中英文字形与间距修订前后对照](docs/review-v1.9.1-sc-v1.0.3.png) · [初版九档字重对照](docs/molsans-sc-weights.png)
 
 ### 中文字形
 
@@ -171,4 +173,4 @@ python source/sc/weights.py --source-han "$donors/SourceHanSansSC-Regular.otf" -
 
 Molsans SC 各字重按 SIL Open Font License 1.1 分发。随字体提供思源黑体的版权和许可文本，以及原作 Molsans 的 MIT 声明。[中文字体许可](dist/sc/OFL.txt) · [Molsans 原作声明](dist/sc/MIT-Molsans.txt)
 
-Molsans Noto fonts are distributed under the [SIL Open Font License 1.1](dist/noto/OFL-Noto.txt). The original Molsans fonts and project code use the [MIT License](LICENSE). Both ZIP archives include their respective notices.
+Molsans Noto fonts are distributed under the [SIL Open Font License 1.1](dist/noto/OFL-Noto.txt). The original Molsans fonts and project code use the [MIT License](LICENSE). Each ZIP archive includes its respective notices.

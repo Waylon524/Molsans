@@ -15,6 +15,55 @@ SC = ROOT / "dist/sc"
 STYLES = ("Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold", "Black")
 
 
+def verify_punctuation(font):
+    cmap, glyf = font.getBestCmap(), font["glyf"]
+    def last_lookup(tag, feature):
+        table = font[tag].table
+        record = next(r for r in table.FeatureList.FeatureRecord if r.FeatureTag == feature)
+        return table.LookupList.Lookup[record.Feature.LookupListIndex[-1]].SubTable[0]
+
+    ligs = last_lookup("GSUB", "ccmp").ligatures
+    for char, name in [("—", "emdash.double"), ("…", "ellipsis.double")]:
+        base = cmap[ord(char)]
+        lig, = ligs[base]
+        assert lig.Component == [base] and lig.LigGlyph == name
+        assert font["hmtx"][name][0] == 2000
+        assert abs(glyf[name].yMin + glyf[name].yMax - 720) <= 1
+    assert glyf["emdash.double"].numberOfContours == 1
+    assert glyf["emdash.double"].xMax - glyf["emdash.double"].xMin == 1950
+    dots = glyf["ellipsis.double"].components
+    assert len(dots) == 6 and len({dot.y for dot in dots}) == 1
+    assert all(b.x-a.x in (333, 334) for a,b in zip(dots, dots[1:]))
+
+    sub = last_lookup("GPOS", "kern")
+    pairs = {(first, p.SecondGlyph): p.Value1.XAdvance
+             for first, ps in zip(sub.Coverage.glyphs, sub.PairSet) for p in ps.PairValueRecord}
+    for chars in ("），", "》《", "。（", "）。", "）（"):
+        key = tuple(cmap[ord(c)] for c in chars)
+        assert -680 <= pairs[key] <= -300
+    for (a,b), shift in pairs.items():
+        assert font["hmtx"][a][0] + shift + glyf[b].xMin - glyf[a].xMax >= 180
+
+
+def verify_counters(font):
+    def boxes(char):
+        g = font["glyf"][font.getBestCmap()[ord(char)]]
+        start = 0
+        for end in g.endPtsOfContours:
+            pts = list(g.coordinates[start:end+1])
+            start = end + 1
+            # Ignore the counter surrounding each dot in 母.
+            if sum(x*v - y*u for (x,y),(u,v) in zip(pts, pts[1:] + pts[:1])) < 0:
+                xs, ys = zip(*pts)
+                yield min(xs), min(ys), max(xs), max(ys)
+
+    # Both dots must be free contours, not cutouts in a fused horizontal.
+    for char, left, right, ceiling in [("图", 260, 740, 325), ("酶", 560, 830, 500)]:
+        dots = [(y, top) for x,y,r,top in boxes(char) if x > left and r < right
+                and y > 45 and top < ceiling and r-x > 100]
+        assert len(dots) == 2, (char, dots)
+
+
 def top_fold(glyph, ymin, ymax, min_run):
     pen = RecordingPen()
     glyph.draw(pen)
@@ -53,8 +102,12 @@ with ZipFile(SC / "MolsansSC-Family.zip") as bundle:
                 assert font.getBestCmap() == reference_cmap
                 assert font["name"].getDebugName(16) == "Molsans SC"
                 assert font["name"].getDebugName(17) == style and font["name"].getDebugName(6) == stem
-                assert font["OS/2"].usWeightClass == i * 100 and font["head"].fontRevision == 1.0
+                assert font["OS/2"].usWeightClass == i * 100
+                assert abs(font["head"].fontRevision - 1.003) < 1/65536
                 assert all(font["hmtx"][n][0] == width for n, width in regular_advances.items())
+                verify_punctuation(font)
+                if i >= 6:
+                    verify_counters(font)
             assert desktop["hmtx"].metrics == web["hmtx"].metrics
             dg, wg, lg = desktop["glyf"], web["glyf"], latin["glyf"]
             for name in desktop.getGlyphOrder():

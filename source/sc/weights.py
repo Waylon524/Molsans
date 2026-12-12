@@ -53,16 +53,16 @@ def matching_axis(variable, relative_stem):
     return weight, width(weight) / regular
 
 
-def weighted_glyph(source, terminals, relative_stem, char, weight):
+def weighted_glyph(source, terminals, relative_stem, punctuation):
     # Restore the Regular stroke scale while classifying joins, then fit back
     # to the 1000-unit em. This also scales each corner radius with the stems.
     path = pathops.Path()
-    draw_weighted_strokes(source, terminals, path.getPen(), char, weight)
+    draw_weighted_strokes(source, terminals, path.getPen())
     merged = pathops.simplify(path, clockwise=False)
     pen = TTGlyphPen(None)
     quad = Cu2QuPen(pen, max_err=.5, reverse_direction=True)
     fit = Transform(.97, 0, 0, .97, source.width * .015, -8.6)
-    if char in PUNCTUATION:
+    if punctuation:
         merged.draw(TransformPen(quad, fit))
         return pen.glyph()
     normalized = RecordingPen()
@@ -86,7 +86,7 @@ def build_face(style, variable, regular_stem, hooks, chars, output):
         for char in chars:
             donor = source[cmap[ord(char)]]
             try:
-                glyphs[char] = weighted_glyph(donor, hooks.get(char), scale, char, font["OS/2"].usWeightClass)
+                glyphs[char] = weighted_glyph(donor, hooks.get(char), scale, char in PUNCTUATION)
             except (ValueError, pathops.PathOpsError) as error:
                 raise ValueError(f"Cannot construct {style} {char} (U+{ord(char):04X})") from error
             advances[char] = donor.width

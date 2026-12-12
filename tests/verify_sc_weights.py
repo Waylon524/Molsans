@@ -45,25 +45,6 @@ def verify_punctuation(font):
         assert font["hmtx"][a][0] + shift + glyf[b].xMin - glyf[a].xMax >= 180
 
 
-def verify_counters(font):
-    def boxes(char):
-        g = font["glyf"][font.getBestCmap()[ord(char)]]
-        start = 0
-        for end in g.endPtsOfContours:
-            pts = list(g.coordinates[start:end+1])
-            start = end + 1
-            # Ignore the counter surrounding each dot in 母.
-            if sum(x*v - y*u for (x,y),(u,v) in zip(pts, pts[1:] + pts[:1])) < 0:
-                xs, ys = zip(*pts)
-                yield min(xs), min(ys), max(xs), max(ys)
-
-    # Both dots must be free contours, not cutouts in a fused horizontal.
-    for char, left, right, ceiling in [("图", 260, 740, 325), ("酶", 560, 830, 500)]:
-        dots = [(y, top) for x,y,r,top in boxes(char) if x > left and r < right
-                and y > 45 and top < ceiling and r-x > 100]
-        assert len(dots) == 2, (char, dots)
-
-
 def top_fold(glyph, ymin, ymax, min_run):
     pen = RecordingPen()
     glyph.draw(pen)
@@ -106,8 +87,6 @@ with ZipFile(SC / "MolsansSC-Family.zip") as bundle:
                 assert abs(font["head"].fontRevision - 1.003) < 1/65536
                 assert all(font["hmtx"][n][0] == width for n, width in regular_advances.items())
                 verify_punctuation(font)
-                if i >= 6:
-                    verify_counters(font)
             assert desktop["hmtx"].metrics == web["hmtx"].metrics
             dg, wg, lg = desktop["glyf"], web["glyf"], latin["glyf"]
             for name in desktop.getGlyphOrder():

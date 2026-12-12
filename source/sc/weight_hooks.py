@@ -120,62 +120,12 @@ def _reshape(ring, terminal):
     return [*blend, outer_rail, *chain[6:-1], inner_rail]
 
 
-def open_counters(rings, char, strength):
-    """Adjust individual strokes of the pinned 2.005R masters before union."""
-    def fit(index, *, xscale=1, centre=500, bottom=None, top=None, dx=0):
-        ring = rings[index]
-        ys = [s[0][1] for s in ring]
-        lo, hi = min(ys), max(ys)
-        start = lo if bottom is None else bottom
-        end = hi if top is None else top
-        def move(x, y):
-            return (centre + (x-centre)*xscale + dx, start + (y-lo)*(end-start)/(hi-lo))
-        rings[index] = [tuple(move(*point) for point in s) for s in ring]
-
-    if char == "图":
-        # Keep the enclosure fixed. Bring 冬 inside its four sides and
-        # leave space above and below each of the two diagonal dots.
-        assert len(rings) == 8
-        def inset(y):
-            return 380 + (y-380)*(1-.11*strength)
-        for i in range(2, 8):
-            ys = [s[0][1] for s in rings[i]]
-            dx = 0
-            lo, hi = inset(min(ys)), inset(max(ys))
-            if i == 2:
-                lo -= strength
-                hi -= 32*strength
-                dx = 14*strength
-            if i == 7:
-                hi -= 9*strength
-            fit(i, xscale=1-.14*strength, bottom=lo, top=hi, dx=dx)
-    elif char == "酶":
-        # The 母 dots are separate strokes in the variable source. Free
-        # space on the inside of the three rails before fitting each dot.
-        assert len(rings) == 17
-        def low(i):
-            return min(s[0][1] for s in rings[i])
-        def high(i):
-            return max(s[0][1] for s in rings[i])
-        # Shorten the left end of the top slant where it meets 酉.
-        fit(5, xscale=1-.145*strength, centre=660)
-        fit(0, bottom=low(0)+14*strength)
-        fit(1, top=high(1)-12*strength)
-        fit(3, bottom=low(3)+9*strength, top=high(3)-9*strength)
-        for i, upper, lower in [(6,0,3), (7,3,1)]:
-            fit(i, xscale=1-.12*strength, centre=700,
-                bottom=high(lower)+17, top=low(upper)-17)
-
-
-def draw_weighted_strokes(source, terminals, pen, char, weight):
-    dense = char in ("图", "酶") and weight >= 600
-    if not terminals and not dense:
+def draw_weighted_strokes(source, terminals, pen):
+    if not terminals:
         source.draw(pen)
         return
     rings = stroke_rings(source)
-    if dense:
-        open_counters(rings, char, (weight-500)/400)
-    for terminal in terminals or ():
+    for terminal in terminals:
         rings[terminal.contour] = _reshape(rings[terminal.contour], terminal)
     for ring in rings:
         _draw_segments(pen, ring)

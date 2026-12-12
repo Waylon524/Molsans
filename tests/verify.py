@@ -244,8 +244,8 @@ for index, style in enumerate(styles, start=1):
         assert names.getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
         assert names.getDebugName(4) == f'Molsans {style}'
         assert names.getDebugName(6) == f'Molsans-{style}'
-        assert names.getDebugName(5) == 'Version 1.900'
-        assert abs(font['head'].fontRevision - 1.900) < 1 / 65536
+        assert names.getDebugName(5) == 'Version 1.901'
+        assert abs(font['head'].fontRevision - 1.901) < 1 / 65536
         assert font['name'].getDebugName(13) == 'Licensed under the MIT License.'
         assert font['OS/2'].usWeightClass == weight
         assert font['OS/2'].fsSelection & 0x61 == (0x20 if style == 'Bold' else 0x40)
@@ -301,7 +301,20 @@ for index, style in enumerate(styles, start=1):
         if style in original_stems:
             assert stem == original_stems[style]
         glyphs = font.getGlyphSet()
+        for letter, expected in [('M', (1,0)), ('M.low', (1,0)), ('a', (1,1)), ('o', (1,1))]:
+            assert topology(glyphs, letter) == expected, (style, letter)
         if style == 'Regular':
+            # The exit of a meets the cut without an extra ledge or reversal.
+            shaft, handle, join, tip = glyf['a'].coordinates[1:5]
+            assert shaft[0] == handle[0] < join[0] < tip[0]
+            assert abs((join[0]-handle[0])/(handle[1]-join[1])
+                       - (tip[0]-join[0])/(join[1]-tip[1])) < .01
+            for name in ('M','M.low'):
+                points = glyf[name].coordinates
+                assert all((x+307,y) == q for (x,y),q in zip(points[26:36],points[16:26]))
+            for y in (100, 265, 425, 500):
+                for x in range(40, 280, 10):
+                    assert filled(glyphs,'o',x,y) == filled(glyphs,'o',560-x,y)
             # The two must carry more ink inside its existing raised/lowered box.
             for char, y_min in [('²', 345), ('₂', -167)]:
                 two = glyf[cmap[ord(char)]]
@@ -414,4 +427,4 @@ with ZipFile(dist / 'Molsans-Family.zip') as archive:
     assert sorted(archive.namelist()) == sorted(package)
     for member, path in package.items():
         assert archive.read(member) == path.read_bytes(), member
-print('Molsans v1.9 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')
+print('Molsans v1.9.1 verified: nine weights in TTF and WOFF2, six Western European languages, scientific notation, OpenType features and family archive.')

@@ -37,6 +37,16 @@ def g(c, adv, *segments):
         p.out[0][0]=n+(6 if n>=75 else 4)
         data[c].append(p.out)
 
+# Draw complete contours where a stroke expansion would leave a seam.
+# Register in the same order as the stroked letters for a stable glyph order.
+filled_outlines = {}
+def filled(char, path):
+    data[char] = []
+    pen = Pen(None)
+    pen.out = []
+    parse_path(path, pen)
+    filled_outlines[char] = pen.out
+
 g('A',658,(82,'M72 8 L320 675 Q329 701 338 675 L586 8'),(69,'M170 220 H488'))
 g('B',625,'M111 0 V680 H322 C437 680 503 619 503 520 C503 421 437 360 322 360 H111','M111 360 H350 C474 360 551 299 551 200 C551 101 474 40 350 40 H111')
 g('C',668,'M568 590 C509 655 435 685 335 687 C181 687 88 543 88 360 C88 167 179 33 338 33 C438 33 522 68 586 139')
@@ -63,7 +73,16 @@ g('W',887,(84,'M69 712 L235 42 Q242 19 251 43 L270.191176 101'),(75,'M310.227941
 g('X',616,'M79 696 L537 24 M537 696 L79 24')
 g('Y',600,'M67 704 L300 350 L533 704 M300 350 V0')
 g('Z',592,'M61 680 H519 L68 40 H545')
-g('a',553,'M525 49 C520 47 515 46 510 46 C478 46 452 72 452 104 V353 C452 448 398 494 270 494 C158 494 82 396 82 261 C82 130 148 31 270 31 C381 31 452 115 452 261')
+# The right stem sweeps into one oblique cut. A stroked centreline
+# used to fold back on itself just above this terminal.
+filled('a',
+    'M495 353 C495 476 419 537 270 537 '
+    'C131 537 39 424 39 261 C39 99 127 -12 270 -12 '
+    'C343 -12 397 16 435 62 C456 16 496 -4 541 9 '
+    'L507 83 C499 100 495 118 495 142 Z '
+    'M409 353 V261 C409 141 360 74 270 74 '
+    'C179 74 125 145 125 261 C125 375 182 451 270 451 '
+    'C370 451 409 421 409 353 Z')
 g('b',561,'M102 0 V754 M104 389 C133 451 194 493 282 493 C399 493 477 400 477 264 C477 129 400 31 283 31 C194 31 138 75 103 138')
 g('c',494,'M412 435 C365 476 318 493 267 493 C156 493 82 396 82 263 C82 133 153 32 268 32 C327 32 380 55 423 97')
 g('d',561,'M459 0 V754 M457 387 C430 449 371 494 281 494 C161 494 84 397 84 261 C84 127 159 31 281 31 C371 31 427 79 456 143')
@@ -76,7 +95,13 @@ g('i',233,dot,'M116 0 V525')
 g('j',255,(96,'M143 628 L143 714'),'M143 525 V-63 C143 -147 108 -189 56 -189 H37')
 g('k',493,'M102 0 V754 M430 508 L104 217 M246 348 L466 16')
 g('l',268,(78,'M113 754 V127 C113 65 142 21 196 34 L243 48'))
-g('o',560,'M385 455 C351 482 306 495 271 495 C156 495 82 396 82 265 C82 131 153 30 277 30 C400 30 478 130 478 265 C478 350 446 411 385 455 Z')
+# Match opposite quadrants at the four extrema, with horizontal
+# tangents at the crown and floor and vertical tangents at the sides.
+filled('o',
+    'M280 538 C133 538 39 427 39 263 C39 99 133 -13 280 -13 '
+    'C427 -13 521 99 521 263 C521 427 427 538 280 538 Z '
+    'M280 452 C377 452 435 379 435 263 C435 147 377 73 280 73 '
+    'C183 73 125 147 125 263 C125 379 183 452 280 452 Z')
 g('p',561,'M102 -213 V525 M104 387 C134 450 194 493 282 493 C399 493 477 400 477 264 C477 129 400 31 283 31 C194 31 138 75 103 139')
 g('q',561,'M459 -213 V525 M456 387 C429 450 370 493 281 493 C161 493 84 397 84 261 C84 127 159 31 281 31 C371 31 426 78 457 144')
 g('s',470,'M385 437 C342 474 290 492 229 492 C139 492 81 447 81 375 C81 311 140 284 236 262 C345 238 395 205 395 141 C395 77 334 32 238 32 C161 32 109 55 64 93')
@@ -224,12 +249,19 @@ g('m',804,'M101 0 V525',taper('m',m1,'C365 491 400 423 400 316 V0'),taper('m',m2
 g('n',550,'M102 0 V525',taper('n',n1,'C396 491 447 421 447 311 V0'))
 g('r',387,'M102 0 V525',taper('r',r1,'',27))
 
-D1=((108,510),(152,604),(215,657),(289,657))
-D2=((415,505),(456,601),(523,657),(599,657))
-g('M',825,'M107 0 V699',taper('M',D1,'C376 657 414 589 414 464 V0',28),taper('M',D2,'C688 657 721 585 721 464 V0',28))
+# Both M counters have identical radii and the three stems are 86 units
+# wide. The second shoulder starts lower where it meets the first arch.
+filled('M',
+    'M64 0 H150 V484 C150 556 210 614 289 614 '
+    'C345 614 371 567 371 464 V0 H457 V484 '
+    'C457 556 517 614 596 614 C652 614 678 567 678 464 V0 H764 V464 '
+    'C764 624 709 700 596 700 C529 700 468 669 430 612 '
+    'C404 671 357 700 289 700 C233 700 184 678 150 642 '
+    'V699 H64 Z')
 g('M.science',750,'M104 0 V663 Q104 711 132 664 L360 287 Q375 261 390 287 L618 664 Q646 711 646 663 V0')
 
 outlines=json.loads(subprocess.check_output(['./outline'],input=json.dumps(data).encode()))
+outlines.update(filled_outlines)
 # Smooth parallel outlines, expressed as cubic segments with shared endpoint
 # tangents. The quintic width easing has zero slope and curvature at its ends.
 def offset_point(bez,t,first,side):
@@ -271,7 +303,7 @@ for ch,strips in tapers.items():
     for bez,first in strips:
         stem_x=bez[0][0]-(2 if ch=='m' and bez[0][0]==402 else 1)
         edge=stem_x+43
-        radius=33 if ch!='M' else 37
+        radius=33
         def at_x(x):
             lo,hi=-.16,.52
             for _ in range(48):
@@ -295,7 +327,7 @@ for ch,strips in tapers.items():
             h=(b-a)/3
             path.append([3,*(x+h*y for x,y in zip(p,rate(a))),*(x-h*y for x,y in zip(q,rate(b))),*q])
         outlines[ch].extend(path+[[4]])
-# Remove contour overlaps. The four resulting glyphs use a unified outline.
+# Remove contour overlaps. The resulting glyphs use a unified outline.
 clean=json.loads(subprocess.check_output(['./normalize'],input=json.dumps({c:outlines[c] for c in tapers}).encode()))
 outlines.update(clean)
 
@@ -308,7 +340,6 @@ for _ in range(40):
     else: hi=b
 r_peak=offset_point(r1,(lo+hi)/2,43,-1)
 targets={'m':[(144,356,274,448),(443,353,577,448)],'n':[(145,357,294,448)],'r':[(145,346,*r_peak)]}
-if 'M' in tapers: targets['M']=[(150,484,289,614),(457,481,599,614)]
 k=4*(sqrt(2)-1)/3
 ops={}
 for c,arcs in targets.items():

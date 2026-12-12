@@ -102,6 +102,12 @@ def add_optical_spacing(font):
             return [cmap[ord(c)] for c in 'AÀÁÂÃÄÅĀ']
         return ['f', 'f_f'] if name == 'f' else [name]
 
+    def pad(left, right, delta):
+        if delta > 0:
+            for a in forms(left):
+                for b in forms(right):
+                    pairs[a,b] = otRound(delta)
+
     def separate(lefts, rights, gap, *, top=False):
         # Only compare the ends that face each other. For example, V's
         # upper left and K's lower right can overlap horizontally.
@@ -114,17 +120,34 @@ def add_optical_spacing(font):
             right_edge = glyf['f'].xMax if left == 'f' else edge(left, max)
             for right in rights:
                 space = metrics[left][0] + edge(right, min) - right_edge
-                delta = otRound(gap-space)
-                if delta <= 0:
-                    continue
-                for a in forms(left):
-                    for b in forms(right):
-                        pairs[a,b] = delta
+                pad(left, right, gap-space)
 
     separate('f', ['T','V','W','X','Y','Z','seven'], 27, top=True)
     separate('AKRXk', 'AXx', 32)
     separate('KVWY', 'VWY', 30, top=True)
     separate('vwy', 'vwy', 26, top=True)
+
+    # The f crossbar, not its overhanging ascender, faces the next
+    # lowercase shoulder. Leave about the same opening after an r.
+    x_height = glyf['v'].yMax
+    bar = max(x for x,y in glyf['f'].coordinates if abs(y-x_height) < 2)
+    for left, end in [('f', bar), ('r', glyf['r'].xMax)]:
+        for right in 'vy':
+            start = min(x for x,y in glyf[right].coordinates if y == glyf[right].yMax)
+            pad(left, right, 32 - (metrics[left][0] + start - end))
+
+    # The question mark faces the f ascender only from Regular upward.
+    # These tips and the ends of R/S and v/Vmax meet near their ink bounds.
+    def clearance(left, right, gap):
+        space = metrics[left][0] + glyf[right].xMin - glyf[left].xMax
+        pad(left, right, gap-space)
+
+    if font['OS/2'].usWeightClass >= 400:
+        clearance('f', 'question', 8)
+    for left in 'AKR':
+        clearance(left, 'slash', 34)
+    for right in 'VWY':
+        clearance('slash', right, 32)
     values = {key: (buildValue({'XAdvance': delta}), None) for key,delta in pairs.items()}
     pair = buildPairPosGlyphsSubtable(values, font.getReverseGlyphMap())
     table = font['GPOS'].table

@@ -51,6 +51,17 @@ def verify_spacing(font):
         assert advance + start - end >= 24, (a,b,advance,end,start)
     assert pairs['K','A'] == pairs['K','Aacute']
     assert pairs['f_f','V'] == pairs['f','V']
+    for a,b in [('A','slash'),('K','slash'),('R','slash'),('slash','V'),('slash','W'),('slash','Y')]:
+        gap = font['hmtx'][a][0] + pairs.get((a,b),0) + g[b].xMin - g[a].xMax
+        assert gap >= 32, (a,b,gap)
+    for a,b in ['fy','fv','ry','rv']:
+        end = max(x for x,y in g[a].coordinates if y < 600)
+        start = min(x for x,y in g[b].coordinates if y == g[b].yMax)
+        gap = font['hmtx'][a][0] + pairs[a,b] + start - end
+        assert 30 <= gap <= 34, (a,b,gap)
+    if font['OS/2'].usWeightClass >= 400:
+        for a in ('f','f_f'):
+            assert font['hmtx'][a][0] + pairs[a,'question'] + g['question'].xMin - g[a].xMax >= 6
     if font['OS/2'].usWeightClass >= 700:
         foot = g['l'].coordinates
         assert foot[8][1] - foot[5][1] <= 18

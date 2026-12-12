@@ -1,6 +1,7 @@
 """Horizontal punctuation for Molsans SC, in the same 1000-unit grid as Han."""
 from fontTools.otlLib.builder import (buildLigatureSubstSubtable, buildLookup,
-                                     buildPairPosGlyphsSubtable, buildValue)
+                                     buildPairPosClassesSubtable, buildPairPosGlyphsSubtable,
+                                     buildValue)
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 
@@ -54,6 +55,15 @@ def add_punctuation(font):
     font.setGlyphOrder(order)
     add_lookup(font, 'GSUB', 'ccmp', buildLigatureSubstSubtable(ligatures))
 
+    # Keep Western quotes and apostrophes at their native width in Latin
+    # text. Add space only on the outside of a quotation next to a Han glyph.
+    han = tuple(name for cp, name in cmap.items() if 0x4E00 <= cp <= 0x9FFF or cp == 0x3007)
+    left_quotes = tuple(cmap[ord(c)] for c in '“‘')
+    right_quotes = tuple(cmap[ord(c)] for c in '”’')
+    quotes = {(han, left_quotes): (buildValue({'XAdvance': 150}), None),
+              (right_quotes, han): (buildValue({'XAdvance': 180}), None)}
+    add_lookup(font, 'GPOS', 'kern', buildPairPosClassesSubtable(quotes, font.getReverseGlyphMap()))
+
     # Trim only the facing blank sides. Limit the shift by the ink bounds
     # so a heavy bracket can never run into a following mark.
     pairs = {}
@@ -61,7 +71,7 @@ def add_punctuation(font):
     closing = '）〕】》〉」』］｝'
     stops = '，。、：；！？'
     for first in closing + stops:
-        for second in opening + closing + stops:
+        for second in opening + closing + stops + '”’':
             if first in stops and second in stops:
                 continue
             left, right = cmap[ord(first)], cmap[ord(second)]

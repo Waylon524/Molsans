@@ -17,12 +17,12 @@ STYLES = ("Thin", "ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold"
 
 def verify_punctuation(font):
     cmap, glyf = font.getBestCmap(), font["glyf"]
-    def last_lookup(tag, feature):
+    def lookup(tag, feature, offset=-1):
         table = font[tag].table
         record = next(r for r in table.FeatureList.FeatureRecord if r.FeatureTag == feature)
-        return table.LookupList.Lookup[record.Feature.LookupListIndex[-1]].SubTable[0]
+        return table.LookupList.Lookup[record.Feature.LookupListIndex[offset]].SubTable[0]
 
-    ligs = last_lookup("GSUB", "ccmp").ligatures
+    ligs = lookup("GSUB", "ccmp").ligatures
     for char, name in [("—", "emdash.double"), ("…", "ellipsis.double")]:
         base = cmap[ord(char)]
         lig, = ligs[base]
@@ -35,12 +35,27 @@ def verify_punctuation(font):
     assert len(dots) == 6 and len({dot.y for dot in dots}) == 1
     assert all(b.x-a.x in (333, 334) for a,b in zip(dots, dots[1:]))
 
-    sub = last_lookup("GPOS", "kern")
+    quotes = lookup("GPOS", "kern", -2)
+    def quote_spacing(chars):
+        a,b = (cmap[ord(c)] for c in chars)
+        if a not in quotes.Coverage.glyphs:
+            return 0
+        row = quotes.Class1Record[quotes.ClassDef1.classDefs.get(a, 0)]
+        return row.Class2Record[quotes.ClassDef2.classDefs.get(b, 0)].Value1.XAdvance
+    for chars in ("与“", "”他", "子‘", "’后", "鎓“"):
+        assert 140 <= quote_spacing(chars) <= 210, chars
+    for chars in ("’s", "s’", "“中", "文”", "A“", "”A"):
+        assert quote_spacing(chars) == 0, chars
+
+    sub = lookup("GPOS", "kern")
     pairs = {(first, p.SecondGlyph): p.Value1.XAdvance
              for first, ps in zip(sub.Coverage.glyphs, sub.PairSet) for p in ps.PairValueRecord}
     for chars in ("），", "》《", "。（", "）。", "）（"):
         key = tuple(cmap[ord(c)] for c in chars)
         assert -680 <= pairs[key] <= -300
+    for chars in ("。”", "？”", "！’", "，’"):
+        key = tuple(cmap[ord(c)] for c in chars)
+        assert -450 <= pairs[key] <= -140, chars
     for (a,b), shift in pairs.items():
         assert font["hmtx"][a][0] + shift + glyf[b].xMin - glyf[a].xMax >= 180
 

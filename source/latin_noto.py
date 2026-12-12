@@ -90,11 +90,42 @@ def extend_layout(font):
         font['GDEF'].table.GlyphClassDef.classDefs[name] = 1
 
 
-def add_ls_spacing(font):
-    # GPOS pair advances are stored in whole font units.
-    advance = otRound(.018 * font['head'].unitsPerEm)
-    value = buildValue({'XAdvance': advance})
-    pair = buildPairPosGlyphsSubtable({('l', 's'): (value, None)}, font.getReverseGlyphMap())
+def add_optical_spacing(font):
+    """Keep opposing tips apart without tracking the rest of the word."""
+    glyf, metrics = font['glyf'], font['hmtx']
+    cmap = font.getBestCmap()
+    pairs = {('l', 's'): 18}
+
+    def forms(name):
+        if name == 'A':
+            return [cmap[ord(c)] for c in 'AÀÁÂÃÄÅĀ']
+        return ['f', 'f_f'] if name == 'f' else [name]
+
+    def separate(lefts, rights, gap, *, top=False):
+        # Only compare the ends that face each other. For example, V's
+        # upper left and K's lower right can overlap horizontally.
+        def edge(name, extreme):
+            g = glyf[name]
+            baseline = g.yMax if top else 0
+            return extreme(x for x,y in g.coordinates if abs(y-baseline) < 2)
+
+        for left in lefts:
+            right_edge = glyf['f'].xMax if left == 'f' else edge(left, max)
+            for right in rights:
+                space = metrics[left][0] + edge(right, min) - right_edge
+                delta = otRound(gap-space)
+                if delta <= 0:
+                    continue
+                for a in forms(left):
+                    for b in forms(right):
+                        pairs[a,b] = delta
+
+    separate('f', ['T','V','W','X','Y','Z','seven'], 27, top=True)
+    separate('AKRXk', 'AXx', 32)
+    separate('KVWY', 'VWY', 30, top=True)
+    separate('vwy', 'vwy', 26, top=True)
+    values = {key: (buildValue({'XAdvance': delta}), None) for key,delta in pairs.items()}
+    pair = buildPairPosGlyphsSubtable(values, font.getReverseGlyphMap())
     table = font['GPOS'].table
     lookups = table.LookupList.Lookup
     index = len(lookups)
@@ -167,7 +198,7 @@ def build(noto, output):
             apply_letters(font, accents)
             add_relations(font)
             extend_layout(font)
-            add_ls_spacing(font)
+            add_optical_spacing(font)
             identify(font, style, weight, notices)
             for ext in ('ttf','woff2'):
                 font.flavor = None if ext == 'ttf' else ext

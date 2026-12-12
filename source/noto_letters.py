@@ -445,6 +445,23 @@ def bent_l(font):
         return otRound(nx), y
     ids = [*range(22,25), *range(12)]
     coords = [(outer, stem.yMax), (inner, stem.yMax)] + [point(i) for i in ids]
+    # At high weights the native t leaves too little room for l's return.
+    # Start the bend higher and reduce the rise of the tip, keeping the
+    # outside bearing fixed for ls, the fl ligatures and the Catalan dot.
+    blend = max(0, (font['OS/2'].usWeightClass - 400) / 500)
+    if blend:
+        run = tip - inner
+        floor = coords[5][1]
+        base = coords[12][0]
+        arc = [
+            (inner, floor+86), (inner, floor+26), (inner+.20*run, floor),
+            (inner+.59*run, floor), (inner+.76*run, floor),
+            (tip-.08*run, floor+5), (tip, floor+8),
+            (tip, 5), (tip-.2*run, -2), (base+.5*run, -10), (base, -10),
+        ]
+        for i, (x,y) in enumerate(arc, 2):
+            u,v = coords[i]
+            coords[i] = otRound(u+(x-u)*blend), otRound(v+(y-v)*blend)
     return contour_like(foot, coords, [1, 1] + [foot.flags[i] & 1 for i in ids])
 
 

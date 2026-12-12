@@ -31,6 +31,33 @@ def ink(font, name, point):
     return pen.getResult()
 
 
+def verify_spacing(font):
+    table = font['GPOS'].table
+    index = len(table.LookupList.Lookup)-1
+    assert all(index in r.Feature.LookupListIndex for r in table.FeatureList.FeatureRecord
+               if r.FeatureTag == 'kern')
+    sub, = table.LookupList.Lookup[index].SubTable
+    pairs = {(a, r.SecondGlyph): r.Value1.XAdvance
+             for a, ps in zip(sub.Coverage.glyphs, sub.PairSet)
+             for r in ps.PairValueRecord}
+    assert pairs['l','s'] == 18
+    g = font['glyf']
+    for a,b in ['fT','fV','fY','KA','RA','AA','vv','vy','yv','yy','VV','YY']:
+        advance = font['hmtx'][a][0] + pairs.get((a,b),0)
+        if a == 'K':
+            end = max(x for x,y in g[a].coordinates if y == 0)
+        else:
+            end = g[a].xMax
+        start = min(x for x,y in g[b].coordinates if y == g[b].yMax) if b == 'y' else g[b].xMin
+        assert advance + start - end >= 24, (a,b,advance,end,start)
+    assert pairs['K','A'] == pairs['K','Aacute']
+    assert pairs['f_f','V'] == pairs['f','V']
+    if font['OS/2'].usWeightClass >= 700:
+        foot = g['l'].coordinates
+        assert foot[8][1] - foot[5][1] <= 18
+        assert foot[2][1] - foot[5][1] >= 72
+
+
 def verify_upper_shoulders(font, name, eye_left, eye_right):
     glyph = font['glyf'][name]
     pts = glyph.coordinates
@@ -212,8 +239,8 @@ def verify(donor_path=None):
             for f in (font,web):
                 assert f['OS/2'].usWeightClass == weight
                 assert f['name'].getDebugName(16) == 'Molsans Noto'
-                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.900'
-                assert abs(f['head'].fontRevision-1.900) < 1/65536
+                assert f['name'].getDebugName(6) == ps and f['name'].getDebugName(5) == 'Version 1.901'
+                assert abs(f['head'].fontRevision-1.901) < 1/65536
                 assert f['name'].getDebugName(17) == style
                 assert f['name'].getDebugName(1) == ('Molsans Noto' if style in ('Regular','Bold') else f'Molsans Noto {style}')
                 assert f['name'].getDebugName(2) == ('Bold' if style == 'Bold' else 'Regular')
@@ -273,6 +300,7 @@ def verify(donor_path=None):
             floor_x,floor_y = ae.coordinates[outer+7]
             left_x,left_y = ae.coordinates[outer+1]
             assert left_y + .2*(floor_x-left_x) - floor_y >= 60
+            verify_spacing(font)
             verify_open_bowl(font,'G','O')
             verify_open_bowl(font,'g.sc','o.sc')
             bottom,top = g_bar(font)
@@ -329,4 +357,4 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('noto', nargs='?', type=Path)
     verify(parser.parse_args().noto)
-    print('Molsans Noto v1.9 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')
+    print('Molsans Noto v1.9.1 verified in all nine weights, TTF, WOFF2, CSS and ZIP.')

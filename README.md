@@ -24,7 +24,21 @@ v1.8 调整了 Molsans Noto 的单层 a 和无耳 g，重新平衡字顶两侧�
 
 ![相同字号下的两套 Molsans，左为自绘版，右为 Noto Sans 改绘版](docs/molsans-latin-editions.png)
 
-简体中文版使用独立的字体家族 **Molsans SC**。[下载已发布的 Molsans SC Regular v1.0](https://github.com/Waylon524/Molsans/releases/download/v1.7.2/Molsans-SC-Regular-v1.0.zip) · [Molsans 在线样张](https://molstage.com/molsans)
+## Molsans SC · 简体中文
+
+简体中文版使用独立的字体家族 **Molsans SC**，提供 9 档字重。[全套 ZIP（TTF、WOFF2、CSS）](dist/sc/MolsansSC-Family.zip?raw=true) · [Regular TTF](dist/sc/MolsansSC-Regular.ttf?raw=true) · [Molsans 在线样张](https://molstage.com/molsans)
+
+![Molsans SC 九档字重的中西文对照](docs/molsans-sc-weights.png)
+
+### 中文字形
+
+「一」的两端保留方形切口。「子」顶部和「水」左侧的横撇以一段与两侧笔画相切的圆弧转向，内侧留有清晰折角。同一部件出现在「字、学、永」中时也沿用这套笔形。
+
+![「子」上部和「水」左部的横撇放大对照，上排为调整前，下排为 v1.0](docs/molsans-sc-folds.png)
+
+「子」的竖钩向左回转，钩尖轻轻上挑，再以平切收笔。同样的回挑用于「丁、寸、小、可」和相应偏旁，钩长随字内留白调整。[竖钩回挑样张](docs/molsans-sc-hooks.png) · [中西文笔端与转折对照](docs/molsans-sc-regular.png)
+
+各字重均覆盖 GB 2312 的 6,763 个汉字、常用中文标点，以及独立竖钩「亅」、康熙部首「⼅」和笔画符号「㇚」。Regular 以思源黑体 SC Regular 为底稿，汉字保留全角字宽，字面缩至底稿的 97%。其余 8 档取自同版思源黑体的字重轴，以「一」的粗细与拉丁 I 的竖画配重。外折圆角和「子」的回挑随各档实际笔画宽度调整。
 
 ## Molsans Noto v1.9.1
 
@@ -140,6 +154,21 @@ python source/latin_noto.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
 python tests/verify_latin_noto.py /path/to/NotoSans-VariableFont_wdth,wght.ttf
 ```
 
+### 构建简体中文版
+
+构建中文版需要 Python 3、仓库中 9 档拉丁字体和 Adobe 2.005R 的两个底稿。将底稿放在同一目录，替换下面的目录路径即可。第一个命令生成 Regular，第二个生成其余 8 档、网页样式表及全套 ZIP，输出均在 `dist/sc/`。[Regular 底稿](https://github.com/adobe-fonts/source-han-sans/raw/2.005R/OTF/SimplifiedChinese/SourceHanSansSC-Regular.otf) · [可变底稿](https://github.com/adobe-fonts/source-han-sans/raw/2.005R/Variable/OTF/SourceHanSansSC-VF.otf)
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+donors=/path/to/source-han-sans
+python source/sc/build.py --source-han "$donors/SourceHanSansSC-Regular.otf"
+python source/sc/weights.py --source-han "$donors/SourceHanSansSC-Regular.otf" --variable "$donors/SourceHanSansSC-VF.otf"
+```
+
 ## License
+
+Molsans SC 各字重按 SIL Open Font License 1.1 分发。随字体提供思源黑体的版权和许可文本，以及原作 Molsans 的 MIT 声明。[中文字体许可](dist/sc/OFL.txt) · [Molsans 原作声明](dist/sc/MIT-Molsans.txt)
 
 Molsans Noto fonts are distributed under the [SIL Open Font License 1.1](dist/noto/OFL-Noto.txt). The original Molsans fonts and project code use the [MIT License](LICENSE). Both ZIP archives include their respective notices.
